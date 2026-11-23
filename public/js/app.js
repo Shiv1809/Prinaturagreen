@@ -1,0 +1,1316 @@
+/**
+ * PRINATURA — Storefront & Customer Portal
+ * Indian Organic Herbal Powders & WhatsApp Checkout Engine
+ */
+
+const state = {
+  products: [],
+  categories: [],
+  cart: JSON.parse(localStorage.getItem('rr_cart') || '[]'),
+  user: null,
+  token: localStorage.getItem('rr_token') || null,
+  settings: {
+    store_name: 'Prinatura',
+    tagline: 'Pure Indian Herbal Botanicals & Traditional Powders',
+    whatsapp_number: '919424704981',
+    support_email: 'prinaturagreen@gmail.com',
+    support_phone: '+91 94247 04981',
+    address: '42 Veda Herbals Estate, Bengaluru, Karnataka 560076',
+    currency_symbol: '₹',
+    currency_code: 'INR',
+    free_shipping_threshold: 499,
+    standard_shipping_fee: 49,
+    announcement_bar: '🌿 Pure Single-Herb Indian Botanicals • Independent Lab-Tested • Free Delivery Above ₹499'
+  },
+  activeCategory: 'All',
+  searchQuery: '',
+  sortOrder: 'featured',
+  checkoutPending: false,
+  selectedVariants: {} // Map product.id -> selected variant object
+};
+
+// ==========================================================================
+// Initialization
+// ==========================================================================
+
+document.addEventListener('DOMContentLoaded', async () => {
+  await loadSettings();
+  await checkAuth();
+  await loadCategories();
+  await loadProducts();
+  setupEventListeners();
+  updateCartUI();
+});
+
+// ==========================================================================
+// API & Data Fetching
+// ==========================================================================
+
+async function loadSettings() {
+  try {
+    const res = await fetch('/api/settings');
+    const data = await res.json();
+    if (data.success && data.settings) {
+      state.settings = { ...state.settings, ...data.settings };
+      state.settings.free_shipping_threshold = parseFloat(state.settings.free_shipping_threshold || 499);
+      state.settings.standard_shipping_fee = parseFloat(state.settings.standard_shipping_fee || 49);
+      applySettingsToUI();
+    }
+  } catch (err) {
+    console.error('Failed to load settings:', err);
+  }
+}
+
+async function loadCategories() {
+  try {
+    const res = await fetch('/api/categories');
+    const data = await res.json();
+    if (data.success && data.categories) {
+      state.categories = data.categories;
+      renderCategoryFilters();
+    }
+  } catch (err) {
+    console.error('Failed to load categories:', err);
+  }
+}
+
+async function checkAuth() {
+  if (!state.token) {
+    renderUserNav();
+    return;
+  }
+  try {
+    const res = await fetch('/api/auth/me', {
+      headers: { 'Authorization': `Bearer ${state.token}` }
+    });
+    const data = await res.json();
+    if (data.success && data.user) {
+      state.user = data.user;
+    } else {
+      logout(false);
+    }
+  } catch (err) {
+    console.error('Auth verification error:', err);
+    logout(false);
+  }
+  renderUserNav();
+}
+
+async function loadProducts() {
+  const container = document.getElementById('products-grid');
+  if (!container) return;
+
+  container.innerHTML = `
+    <div style="grid-column: 1 / -1; text-align: center; padding: 50px 20px; color: var(--text-muted);">
+      <div class="float-subtle" style="font-size: 2rem; margin-bottom: 12px;">🌿</div>
+      <p style="font-weight: 600;">Sourcing pure botanical powders...</p>
+    </div>
+  `;
+
+  try {
+    const params = new URLSearchParams();
+    if (state.activeCategory && state.activeCategory !== 'All') {
+      params.append('category', state.activeCategory);
+    }
+    if (state.searchQuery) {
+      params.append('search', state.searchQuery);
+    }
+    if (state.sortOrder) {
+      params.append('sort', state.sortOrder);
+    }
+
+    const res = await fetch(`/api/products?${params.toString()}`);
+    const data = await res.json();
+    if (data.success) {
+      state.products = data.products;
+      // Default initial variant for each product
+      state.products.forEach(p => {
+        if (p.variants && p.variants.length > 0 && !state.selectedVariants[p.id]) {
+          state.selectedVariants[p.id] = p.variants[0];
+        }
+      });
+      renderProducts();
+    }
+  } catch (err) {
+    container.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: #b91c1c;">
+        <p>Could not connect to the apothecary catalog. Please refresh or try again.</p>
+      </div>
+    `;
+  }
+}
+
+// ==========================================================================
+// UI Updates & Dynamic Settings
+// ==========================================================================
+
+function applySettingsToUI() {
+  const s = state.settings;
+  const sym = s.currency_symbol || '₹';
+
+  // Currency symbols
+  document.querySelectorAll('.currency-sym').forEach(el => el.textContent = sym);
+
+  // Store name
+  document.querySelectorAll('.store-name-text').forEach(el => el.textContent = s.store_name);
+
+  // Announcement bar
+  const annEl = document.getElementById('announcement-bar-text');
+  if (annEl && s.announcement_bar) {
+    annEl.textContent = s.announcement_bar;
+  }
+
+  // Brand story
+  const storyEl = document.getElementById('brand-story-text');
+  if (storyEl && s.brand_story) {
+    storyEl.textContent = s.brand_story;
+  }
+
+  // Quality promise
+  const qualityEl = document.getElementById('quality-promise-text');
+  if (qualityEl && s.quality_promise) {
+    qualityEl.textContent = s.quality_promise;
+  }
+
+  // Contact details in footer
+  const emailEl = document.getElementById('footer-contact-email');
+  if (emailEl) emailEl.textContent = s.support_email;
+  const phoneEl = document.getElementById('footer-contact-phone');
+  if (phoneEl) phoneEl.textContent = s.support_phone;
+  const addrEl = document.getElementById('footer-contact-address');
+  if (addrEl) addrEl.textContent = s.address;
+
+  // Fallback modal contact
+  const fbEmail = document.getElementById('fallback-email-text');
+  if (fbEmail && s.support_email) fbEmail.textContent = s.support_email;
+  const fbPhone = document.getElementById('fallback-phone-text');
+  if (fbPhone && s.support_phone) fbPhone.textContent = s.support_phone;
+
+  // WhatsApp hotline links
+  const waLinks = document.querySelectorAll('.dynamic-wa-link');
+  const cleanWa = (s.whatsapp_number || '919424704981').replace(/[^0-9]/g, '');
+  waLinks.forEach(a => {
+    a.href = `https://api.whatsapp.com/send?phone=${cleanWa}&text=${encodeURIComponent(`Hi ${s.store_name}! I have a question about your natural herbal powders.`)}`;
+  });
+}
+
+function renderCategoryFilters() {
+  const container = document.getElementById('category-filter-tabs');
+  if (!container) return;
+
+  let html = `<button class="cat-tab-btn ${state.activeCategory === 'All' ? 'active' : ''}" data-category="All" onclick="filterCategory('All')">All Herbal Powders</button>`;
+  state.categories.forEach(cat => {
+    const isActive = state.activeCategory === cat.name ? 'active' : '';
+    html += `<button class="cat-tab-btn ${isActive}" data-category="${escapeHtml(cat.name)}" onclick="filterCategory('${escapeHtml(cat.name)}')">${cat.icon || '🌿'} ${escapeHtml(cat.name)}</button>`;
+  });
+  container.innerHTML = html;
+}
+
+function renderProducts() {
+  const container = document.getElementById('products-grid');
+  if (!container) return;
+
+  if (state.products.length === 0) {
+    container.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: var(--text-muted); background: #ffffff; border-radius: var(--radius-md); border: 1px solid var(--border-light);">
+        <p style="font-size: 1.15rem; font-weight: 700; color: var(--forest-deep); margin-bottom: 8px;">No herbal powders match your criteria</p>
+        <p style="font-size: 0.9rem; max-width: 400px; margin: 0 auto 18px auto;">Try searching for generic herbs like moringa, neem, or ashwagandha, or clear your category filter.</p>
+        <button onclick="filterCategory('All')" class="btn-primary" style="padding: 10px 24px; font-size: 0.9rem;">View Complete Collection</button>
+      </div>
+    `;
+    return;
+  }
+
+  const sym = state.settings.currency_symbol || '₹';
+
+  container.innerHTML = state.products.map(p => {
+    const currentVariant = state.selectedVariants[p.id] || (p.variants && p.variants[0]) || { size: '100 g', price: p.price };
+    const displayPrice = currentVariant.price || p.price;
+
+    // Variant pills for 100g, 250g, 500g
+    let variantPillsHtml = '';
+    if (p.variants && p.variants.length > 0) {
+      variantPillsHtml = `
+        <div class="card-variant-selector">
+          ${p.variants.map(v => `
+            <button
+              class="variant-pill-btn ${v.size === currentVariant.size ? 'active' : ''}"
+              onclick="selectProductVariant(${p.id}, '${escapeHtml(v.size)}', event)"
+              title="${escapeHtml(v.size)} — ${sym}${v.price}"
+            >
+              ${escapeHtml(v.size)}
+            </button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="product-card" data-id="${p.id}">
+        <div class="product-image-box">
+          <img src="${p.image_url}" alt="${escapeHtml(p.name)}" loading="lazy" />
+          ${p.badge ? `<span class="product-badge-pill">${escapeHtml(p.badge)}</span>` : ''}
+          <button class="quick-view-btn" onclick="openProductModal(${p.id})">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            Quick View & Specs
+          </button>
+        </div>
+        <div class="product-info">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px;">
+            <span class="product-category-text">${escapeHtml(p.category)}</span>
+            ${p.botanical_name ? `<span style="font-size: 0.75rem; font-style: italic; color: var(--text-light);">${escapeHtml(p.botanical_name)}</span>` : ''}
+          </div>
+          <h3 class="product-name" title="${escapeHtml(p.name)}" onclick="openProductModal(${p.id})" style="cursor: pointer;">
+            ${escapeHtml(p.name)}
+          </h3>
+
+          <div class="product-rating">
+            <span class="rating-stars">★★★★★</span>
+            <strong>${p.rating || '4.9'}</strong>
+            <span>(${p.reviews_count || '50'} verified)</span>
+          </div>
+
+          <!-- Pack Size Variants Pill Selector -->
+          ${variantPillsHtml}
+
+          <div class="product-bottom-row">
+            <div class="price-container">
+              <span class="price-current" id="card-price-${p.id}">${sym}${displayPrice.toFixed(2)}</span>
+              ${p.compare_price ? `<span class="price-compare">${sym}${p.compare_price.toFixed(2)}</span>` : ''}
+            </div>
+            <button class="btn-add-cart" onclick="addToCart(${p.id})" title="Add ${escapeHtml(currentVariant.size || '100g')} to Bag">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function selectProductVariant(productId, size, event) {
+  if (event) event.stopPropagation();
+  const prod = state.products.find(p => p.id === productId);
+  if (!prod || !prod.variants) return;
+
+  const found = prod.variants.find(v => v.size === size);
+  if (found) {
+    state.selectedVariants[productId] = found;
+    const sym = state.settings.currency_symbol || '₹';
+    const priceEl = document.getElementById(`card-price-${productId}`);
+    if (priceEl) {
+      priceEl.textContent = `${sym}${found.price.toFixed(2)}`;
+    }
+    // Update active pill styling
+    const card = document.querySelector(`.product-card[data-id="${productId}"]`);
+    if (card) {
+      card.querySelectorAll('.variant-pill-btn').forEach(b => {
+        b.classList.toggle('active', b.textContent.trim() === size);
+      });
+    }
+  }
+}
+
+function renderUserNav() {
+  const container = document.getElementById('user-nav-slot');
+  if (!container) return;
+
+  if (state.user) {
+    const initials = state.user.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+    container.innerHTML = `
+      <div class="user-menu-wrapper">
+        <button class="user-badge-btn" onclick="toggleUserDropdown(event)">
+          <div class="user-avatar-circle">${initials}</div>
+          <span>${escapeHtml(state.user.name.split(' ')[0])}</span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div class="user-dropdown-card" id="user-dropdown-menu">
+          <div style="padding: 8px 12px; border-bottom: 1px solid var(--border-light); margin-bottom: 4px;">
+            <div style="font-weight: 700; font-size: 0.9rem; color: var(--forest-deep);">${escapeHtml(state.user.name)}</div>
+            <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(state.user.email)}</div>
+          </div>
+          <button class="user-dropdown-item" onclick="openUserOrdersModal()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            My Orders & Status
+          </button>
+          <button class="user-dropdown-item" onclick="openUserProfileModal()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            Profile & Saved Addresses
+          </button>
+          ${state.user.role === 'admin' ? `
+            <a href="/admin" class="user-dropdown-item" style="color: var(--primary); font-weight: 700;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+              Admin Dashboard
+            </a>
+          ` : ''}
+          <div style="border-top: 1px solid var(--border-light); margin-top: 4px; padding-top: 4px;">
+            <button class="user-dropdown-item danger" onclick="logout()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  } else {
+    container.innerHTML = `
+      <button class="header-btn header-btn-ghost" onclick="openAuthModal('login')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Sign In / Join
+      </button>
+    `;
+  }
+}
+
+function toggleUserDropdown(e) {
+  e.stopPropagation();
+  const menu = document.getElementById('user-dropdown-menu');
+  if (menu) menu.classList.toggle('show');
+}
+
+// ==========================================================================
+// Cart Management (With Variants & Pack Sizes)
+// ==========================================================================
+
+function addToCart(productId, qty = 1, variantOverride = null) {
+  const prod = state.products.find(p => p.id === productId);
+  if (!prod) return;
+
+  const currentVariant = variantOverride || state.selectedVariants[productId] || (prod.variants && prod.variants[0]) || { size: '100 g', price: prod.price };
+  const variantSize = currentVariant.size || '100 g';
+  const unitPrice = currentVariant.price || prod.price;
+
+  // Cart item uniqueness is combination of product id + variant size
+  const cartKey = `${prod.id}_${variantSize}`;
+  const existing = state.cart.find(it => it.cartKey === cartKey);
+
+  if (existing) {
+    existing.quantity += qty;
+  } else {
+    state.cart.push({
+      cartKey: cartKey,
+      id: prod.id,
+      name: prod.name,
+      variant: variantSize,
+      price: unitPrice,
+      image_url: prod.image_url,
+      quantity: qty
+    });
+  }
+
+  saveCart();
+  updateCartUI();
+  showToast(`Added ${prod.name} (${variantSize}) to your bag 🍃`);
+}
+
+function updateCartQty(cartKey, delta) {
+  const item = state.cart.find(it => it.cartKey === cartKey);
+  if (!item) return;
+  item.quantity += delta;
+  if (item.quantity <= 0) {
+    state.cart = state.cart.filter(it => it.cartKey !== cartKey);
+  }
+  saveCart();
+  updateCartUI();
+}
+
+function removeCartItem(cartKey) {
+  state.cart = state.cart.filter(it => it.cartKey !== cartKey);
+  saveCart();
+  updateCartUI();
+  showToast('Item removed from bag');
+}
+
+function saveCart() {
+  localStorage.setItem('rr_cart', JSON.stringify(state.cart));
+}
+
+function updateCartUI() {
+  const countBadge = document.getElementById('cart-badge-count');
+  const itemsContainer = document.getElementById('cart-drawer-items');
+  const subtotalEl = document.getElementById('cart-subtotal-val');
+  const totalEl = document.getElementById('cart-total-val');
+  const shippingEl = document.getElementById('cart-shipping-val');
+  const meterText = document.getElementById('shipping-meter-status');
+  const meterFill = document.getElementById('shipping-meter-bar');
+
+  const totalCount = state.cart.reduce((sum, it) => sum + it.quantity, 0);
+  if (countBadge) countBadge.textContent = totalCount;
+
+  if (!itemsContainer) return;
+
+  const sym = state.settings.currency_symbol || '₹';
+  const subtotal = state.cart.reduce((sum, it) => sum + (it.price * it.quantity), 0);
+  const freeThreshold = state.settings.free_shipping_threshold || 499;
+  const standardShipping = state.settings.standard_shipping_fee || 49;
+  const shippingFee = (subtotal >= freeThreshold || state.cart.length === 0) ? 0 : standardShipping;
+  const grandTotal = subtotal + shippingFee;
+
+  if (subtotalEl) subtotalEl.textContent = `${sym}${subtotal.toFixed(2)}`;
+  if (shippingEl) shippingEl.textContent = shippingFee === 0 ? 'FREE' : `${sym}${shippingFee.toFixed(2)}`;
+  if (totalEl) totalEl.textContent = `${sym}${grandTotal.toFixed(2)}`;
+
+  // Free shipping progress meter
+  if (meterText && meterFill) {
+    if (subtotal >= freeThreshold) {
+      meterText.innerHTML = `🎉 <strong>Congratulations!</strong> You unlocked FREE Eco-Delivery!`;
+      meterFill.style.width = '100%';
+    } else {
+      const remaining = freeThreshold - subtotal;
+      const pct = Math.min(100, Math.round((subtotal / freeThreshold) * 100));
+      meterText.innerHTML = `Add <strong>${sym}${remaining.toFixed(2)}</strong> more for <strong>FREE Delivery</strong>!`;
+      meterFill.style.width = `${pct}%`;
+    }
+  }
+
+  // Render items in cart drawer
+  if (state.cart.length === 0) {
+    itemsContainer.innerHTML = `
+      <div class="cart-empty-state">
+        <div style="font-size: 3rem; margin-bottom: 12px;">🌱</div>
+        <p style="font-weight: 700; color: var(--forest-deep); margin-bottom: 4px; font-size: 1.1rem;">Your Botanical Bag is Empty</p>
+        <p style="font-size: 0.88rem;">Explore our single-herb organic powders to begin your daily wellness ritual.</p>
+      </div>
+    `;
+    const checkoutBtn = document.getElementById('btn-checkout-trigger');
+    if (checkoutBtn) checkoutBtn.disabled = true;
+  } else {
+    const checkoutBtn = document.getElementById('btn-checkout-trigger');
+    if (checkoutBtn) checkoutBtn.disabled = false;
+
+    itemsContainer.innerHTML = state.cart.map(item => `
+      <div class="cart-item">
+        <img class="cart-item-img" src="${item.image_url}" alt="${escapeHtml(item.name)}" />
+        <div class="cart-item-details">
+          <div class="cart-item-name">${escapeHtml(item.name)}</div>
+          <div style="font-size: 0.78rem; font-weight: 700; color: var(--accent-gold); margin-top: 2px;">Pack: ${escapeHtml(item.variant)}</div>
+          <div class="cart-item-price">${sym}${(item.price * item.quantity).toFixed(2)}</div>
+          <div class="cart-item-qty-row">
+            <div class="qty-stepper">
+              <button class="qty-btn" onclick="updateCartQty('${item.cartKey}', -1)">−</button>
+              <span class="qty-display">${item.quantity}</span>
+              <button class="qty-btn" onclick="updateCartQty('${item.cartKey}', 1)">+</button>
+            </div>
+            <button class="cart-item-remove-btn" onclick="removeCartItem('${item.cartKey}')" title="Remove item">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+}
+
+function openCartDrawer() {
+  document.getElementById('cart-drawer-overlay').classList.add('open');
+  document.getElementById('cart-drawer').classList.add('open');
+}
+
+function closeCartDrawer() {
+  document.getElementById('cart-drawer-overlay').classList.remove('open');
+  document.getElementById('cart-drawer').classList.remove('open');
+}
+
+// ==========================================================================
+// WhatsApp Ordering Flow
+// ==========================================================================
+
+// ==========================================================================
+// Checkout & Payment Options Flow
+// ==========================================================================
+
+function handleCheckoutClick() {
+  if (state.cart.length === 0) {
+    showToast('Your bag is empty!');
+    return;
+  }
+
+  // Account check rule
+  if (!state.user) {
+    state.checkoutPending = true;
+    closeCartDrawer();
+    openAuthModal('register', 'Account Required: Please create an account or sign in to complete your order. This secures your order details and allows you to view live status anytime!');
+    return;
+  }
+
+  openCheckoutModal();
+}
+
+function selectPaymentMethod(type) {
+  const onlineCard = document.getElementById('card-pay-online');
+  const codCard = document.getElementById('card-pay-cod');
+  const onlineRadio = document.getElementById('pay-opt-online');
+  const codRadio = document.getElementById('pay-opt-cod');
+
+  if (type === 'cod') {
+    if (codRadio) codRadio.checked = true;
+    if (onlineRadio) onlineRadio.checked = false;
+    if (codCard) codCard.classList.add('active');
+    if (onlineCard) onlineCard.classList.remove('active');
+    state.selectedPayment = 'Cash on Delivery (Pay on Delivery)';
+  } else {
+    if (onlineRadio) onlineRadio.checked = true;
+    if (codRadio) codRadio.checked = false;
+    if (onlineCard) onlineCard.classList.add('active');
+    if (codCard) codCard.classList.remove('active');
+    state.selectedPayment = 'Online Payment (Pending Gateway)';
+  }
+}
+
+function openCheckoutModal() {
+  closeCartDrawer();
+  const modal = document.getElementById('checkout-modal');
+  if (!modal) return;
+
+  const sym = state.settings.currency_symbol || '₹';
+  const subtotal = state.cart.reduce((sum, it) => sum + (it.price * it.quantity), 0);
+  const freeThreshold = state.settings.free_shipping_threshold || 499;
+  const standardShipping = state.settings.standard_shipping_fee || 49;
+  const shippingFee = subtotal >= freeThreshold ? 0 : standardShipping;
+  const grandTotal = subtotal + shippingFee;
+
+  // Default payment selection
+  selectPaymentMethod('online');
+
+  // Prefill user data
+  document.getElementById('checkout-customer-name').textContent = state.user.name;
+  document.getElementById('checkout-customer-email').textContent = state.user.email;
+  document.getElementById('checkout-phone-input').value = state.user.phone || '';
+  document.getElementById('checkout-address-input').value = state.user.address || '';
+  document.getElementById('checkout-city-input').value = state.user.city || 'Jabalpur';
+  document.getElementById('checkout-state-input').value = state.user.state || 'Madhya Pradesh';
+  document.getElementById('checkout-postal-input').value = state.user.postal_code || '';
+
+  // Order summary display
+  document.getElementById('checkout-subtotal').textContent = `${sym}${subtotal.toFixed(2)}`;
+  document.getElementById('checkout-shipping').textContent = shippingFee === 0 ? 'FREE' : `${sym}${shippingFee.toFixed(2)}`;
+  document.getElementById('checkout-grand-total').textContent = `${sym}${grandTotal.toFixed(2)}`;
+
+  const btnTotal = document.getElementById('btn-order-total-amount');
+  if (btnTotal) btnTotal.textContent = `${sym}${grandTotal.toFixed(2)}`;
+
+  // Render items preview in checkout
+  const itemsPreview = document.getElementById('checkout-items-preview');
+  if (itemsPreview) {
+    itemsPreview.innerHTML = state.cart.map(it => `
+      <div style="display: flex; justify-content: space-between; font-size: 0.85rem; padding: 4px 0;">
+        <span><strong>${escapeHtml(it.name)}</strong> (${escapeHtml(it.variant)}) × ${it.quantity}</span>
+        <span>${sym}${(it.price * it.quantity).toFixed(2)}</span>
+      </div>
+    `).join('');
+  }
+
+  modal.classList.add('open');
+}
+
+function closeCheckoutModal() {
+  const modal = document.getElementById('checkout-modal');
+  if (modal) modal.classList.remove('open');
+}
+
+async function submitStoreOrder() {
+  const phone = document.getElementById('checkout-phone-input').value.trim();
+  const address = document.getElementById('checkout-address-input').value.trim();
+  const city = document.getElementById('checkout-city-input').value.trim();
+  const stateVal = document.getElementById('checkout-state-input').value.trim();
+  const postalCode = document.getElementById('checkout-postal-input').value.trim();
+  const notes = document.getElementById('checkout-notes-input').value.trim();
+  const btn = document.getElementById('btn-confirm-order');
+
+  // Validate required fields
+  if (!phone || phone.replace(/[^0-9]/g, '').length < 10) {
+    alert('Please enter a valid 10-digit contact phone number.');
+    return;
+  }
+  if (!address || !city || !postalCode) {
+    alert('Please provide your complete street address, city, and 6-digit PIN code.');
+    return;
+  }
+
+  const chosenPayment = state.selectedPayment || 'Online Payment (Pending Gateway)';
+
+  btn.disabled = true;
+  btn.innerHTML = `<span>⏳ Processing order...</span>`;
+
+  try {
+    const res = await fetch('/api/orders', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${state.token}`
+      },
+      body: JSON.stringify({
+        items: state.cart,
+        customer_phone: phone,
+        shipping_address: address,
+        city: city,
+        state: stateVal,
+        postal_code: postalCode,
+        notes: notes,
+        payment_method: chosenPayment
+      })
+    });
+
+    const data = await res.json();
+    if (data.success && data.order_id) {
+      // Clear Cart
+      state.cart = [];
+      saveCart();
+      updateCartUI();
+
+      closeCheckoutModal();
+
+      // Show Order Success Modal
+      openOrderSuccessModal(data);
+    } else {
+      alert(data.error || 'Failed to place order. Please check required fields.');
+    }
+  } catch (err) {
+    console.error('Order creation error:', err);
+    alert('An unexpected error occurred while placing your order. Please check your network.');
+  } finally {
+    btn.disabled = false;
+    const sym = state.settings.currency_symbol || '₹';
+    const subtotal = state.cart.reduce((sum, it) => sum + (it.price * it.quantity), 0);
+    btn.innerHTML = `<span>Place Order • <span id="btn-order-total-amount">${sym}${subtotal.toFixed(2)}</span></span>`;
+  }
+}
+
+// Backward compatibility alias
+const submitOrderToWhatsApp = submitStoreOrder;
+
+function openOrderSuccessModal(orderData) {
+  const modal = document.getElementById('order-success-modal');
+  if (!modal) return;
+
+  const sym = orderData.currency || state.settings.currency_symbol || '₹';
+
+  const orderIdEl = document.getElementById('success-order-id');
+  if (orderIdEl) orderIdEl.textContent = `#${orderData.order_id}`;
+
+  const totalEl = document.getElementById('success-order-total');
+  if (totalEl) totalEl.textContent = `${sym}${orderData.total_amount.toFixed(2)}`;
+
+  const paymentEl = document.getElementById('success-payment-method');
+  if (paymentEl) paymentEl.textContent = orderData.payment_method || 'Online Payment (Pending Gateway)';
+
+  const statusEl = document.getElementById('success-order-status');
+  if (statusEl) statusEl.textContent = orderData.status || 'Order Placed (Pending Payment)';
+
+  const custEl = document.getElementById('success-customer-name');
+  if (custEl) custEl.textContent = orderData.customer_name || state.user?.name || 'Customer';
+
+  modal.classList.add('open');
+}
+
+function closeOrderSuccessModal() {
+  const modal = document.getElementById('order-success-modal');
+  if (modal) modal.classList.remove('open');
+}
+
+// ==========================================================================
+// Authentication (Login, Register & Password Recovery)
+// ==========================================================================
+
+function openAuthModal(mode = 'login', alertMessage = null) {
+  const modal = document.getElementById('auth-modal');
+  if (!modal) return;
+
+  switchAuthTab(mode);
+  const alertEl = document.getElementById('auth-gate-alert');
+  if (alertMessage) {
+    alertEl.textContent = alertMessage;
+    alertEl.style.display = 'flex';
+  } else {
+    alertEl.style.display = 'none';
+  }
+
+  modal.classList.add('open');
+}
+
+function closeAuthModal() {
+  const modal = document.getElementById('auth-modal');
+  if (modal) modal.classList.remove('open');
+}
+
+function switchAuthTab(tab) {
+  const loginPane = document.getElementById('login-form-pane');
+  const registerPane = document.getElementById('register-form-pane');
+  const forgotPane = document.getElementById('forgot-form-pane');
+  const tabLogin = document.getElementById('tab-btn-login');
+  const tabRegister = document.getElementById('tab-btn-register');
+
+  loginPane.style.display = 'none';
+  registerPane.style.display = 'none';
+  if (forgotPane) forgotPane.style.display = 'none';
+
+  if (tab === 'login') {
+    loginPane.style.display = 'block';
+    tabLogin.classList.add('active');
+    tabRegister.classList.remove('active');
+  } else if (tab === 'register') {
+    registerPane.style.display = 'block';
+    tabRegister.classList.add('active');
+    tabLogin.classList.remove('active');
+  } else if (tab === 'forgot') {
+    if (forgotPane) forgotPane.style.display = 'block';
+    tabLogin.classList.remove('active');
+    tabRegister.classList.remove('active');
+  }
+}
+
+async function handleLoginSubmit(e) {
+  e.preventDefault();
+  const email = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
+  const errorEl = document.getElementById('login-error-msg');
+  const btn = document.getElementById('btn-login-submit');
+
+  errorEl.style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = 'Signing in...';
+
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+    if (data.success && data.token) {
+      state.token = data.token;
+      state.user = data.user;
+      localStorage.setItem('rr_token', data.token);
+      renderUserNav();
+      closeAuthModal();
+      showToast(`Welcome back, ${data.user.name}! 🌿`);
+
+      if (state.checkoutPending) {
+        state.checkoutPending = false;
+        openCheckoutModal();
+      }
+    } else {
+      errorEl.textContent = data.error || 'Invalid email or password';
+      errorEl.style.display = 'block';
+    }
+  } catch (err) {
+    errorEl.textContent = 'Failed to connect. Please check your network.';
+    errorEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Sign In';
+  }
+}
+
+async function handleRegisterSubmit(e) {
+  e.preventDefault();
+  const name = document.getElementById('reg-name').value.trim();
+  const email = document.getElementById('reg-email').value.trim();
+  const phone = document.getElementById('reg-phone').value.trim();
+  const password = document.getElementById('reg-password').value;
+  const address = document.getElementById('reg-address').value.trim();
+  const city = document.getElementById('reg-city').value.trim();
+  const stateVal = document.getElementById('reg-state').value.trim();
+  const postalCode = document.getElementById('reg-postal').value.trim();
+  const errorEl = document.getElementById('register-error-msg');
+  const btn = document.getElementById('btn-register-submit');
+
+  errorEl.style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = 'Creating Account...';
+
+  try {
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name, email, phone, password,
+        address, city, state: stateVal, postal_code: postalCode
+      })
+    });
+    const data = await res.json();
+    if (data.success && data.token) {
+      state.token = data.token;
+      state.user = data.user;
+      localStorage.setItem('rr_token', data.token);
+      renderUserNav();
+      closeAuthModal();
+      showToast(`Account created! Welcome to ${state.settings.store_name} 🍃`);
+
+      if (state.checkoutPending) {
+        state.checkoutPending = false;
+        openCheckoutModal();
+      }
+    } else {
+      errorEl.textContent = data.error || 'Registration failed';
+      errorEl.style.display = 'block';
+    }
+  } catch (err) {
+    errorEl.textContent = 'Registration failed. Please check required fields.';
+    errorEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Create My Account';
+  }
+}
+
+async function handleForgotPasswordSubmit(e) {
+  e.preventDefault();
+  const email = document.getElementById('forgot-email').value.trim();
+  const infoEl = document.getElementById('forgot-info-msg');
+  const btn = document.getElementById('btn-forgot-submit');
+
+  infoEl.style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = 'Sending...';
+
+  try {
+    const res = await fetch('/api/auth/forgot-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+    const data = await res.json();
+    infoEl.style.display = 'block';
+    if (data.reset_token) {
+      infoEl.innerHTML = `
+        <strong>Password Recovery Code Generated:</strong><br />
+        Token: <code>${data.reset_token}</code><br />
+        <small>Enter this code in the password reset form or check your email.</small>
+      `;
+    } else {
+      infoEl.textContent = data.message || 'If an account exists, instructions have been sent.';
+    }
+  } catch (err) {
+    infoEl.style.display = 'block';
+    infoEl.textContent = 'Request failed. Please try again.';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Send Recovery Link';
+  }
+}
+
+function logout(notify = true) {
+  if (state.token) {
+    fetch('/api/auth/logout', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${state.token}` }
+    }).catch(() => {});
+  }
+  state.token = null;
+  state.user = null;
+  localStorage.removeItem('rr_token');
+  renderUserNav();
+  if (notify) showToast('Signed out successfully');
+}
+
+// ==========================================================================
+// Customer Orders & Addresses
+// ==========================================================================
+
+async function openUserOrdersModal() {
+  const menu = document.getElementById('user-dropdown-menu');
+  if (menu) menu.classList.remove('show');
+
+  const modal = document.getElementById('user-orders-modal');
+  if (!modal) return;
+
+  modal.classList.add('open');
+  const container = document.getElementById('user-orders-list');
+  container.innerHTML = `
+    <div style="text-align: center; padding: 40px; color: var(--text-muted);">
+      <p>Loading your orders...</p>
+    </div>
+  `;
+
+  try {
+    const res = await fetch('/api/user/orders', {
+      headers: { 'Authorization': `Bearer ${state.token}` }
+    });
+    const data = await res.json();
+    if (data.success && data.orders) {
+      renderUserOrdersList(data.orders);
+    } else {
+      container.innerHTML = `<p style="color: #ef4444; text-align: center;">Failed to load orders.</p>`;
+    }
+  } catch (err) {
+    container.innerHTML = `<p style="color: #ef4444; text-align: center;">Error loading orders.</p>`;
+  }
+}
+
+function closeUserOrdersModal() {
+  const modal = document.getElementById('user-orders-modal');
+  if (modal) modal.classList.remove('open');
+}
+
+function renderUserOrdersList(orders) {
+  const container = document.getElementById('user-orders-list');
+  if (!container) return;
+
+  if (orders.length === 0) {
+    container.innerHTML = `
+      <div style="text-align: center; padding: 50px 20px; color: var(--text-muted);">
+        <p style="font-weight: 700; color: var(--forest-deep); margin-bottom: 6px; font-size: 1.1rem;">No orders yet</p>
+        <p style="font-size: 0.88rem;">Add pure herbal powders to your bag and start your WhatsApp order request.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const sym = state.settings.currency_symbol || '₹';
+  const waNum = (state.settings.whatsapp_number || '919424704981').replace(/[^0-9]/g, '');
+
+  container.innerHTML = orders.map(ord => {
+    let statusClass = 'status-pending';
+    const st = (ord.status || '').toLowerCase();
+    if (st.includes('confirm')) statusClass = 'status-confirmed';
+    else if (st.includes('process')) statusClass = 'status-processing';
+    else if (st.includes('ship')) statusClass = 'status-shipped';
+    else if (st.includes('deliver') || st.includes('complet')) statusClass = 'status-delivered';
+    else if (st.includes('cancel')) statusClass = 'status-cancelled';
+
+    const itemsList = ord.items.map(it => `
+      <div style="display: flex; justify-content: space-between; font-size: 0.88rem; color: #475569; margin-top: 4px;">
+        <span><strong>${escapeHtml(it.name)}</strong> (${escapeHtml(it.variant || '100g')}) × ${it.quantity}</span>
+        <span style="font-weight: 600;">${sym}${(it.price * it.quantity).toFixed(2)}</span>
+      </div>
+    `).join('');
+
+    const waChatMsg = encodeURIComponent(`Hi ${state.settings.store_name}! I would like to check on my order #${ord.id}. Current status: ${ord.status}.`);
+    const waLink = `https://api.whatsapp.com/send?phone=${waNum}&text=${waChatMsg}`;
+
+    return `
+      <div class="order-history-card">
+        <div class="order-header-row">
+          <div>
+            <span class="order-id-tag">#${ord.id}</span>
+            <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">
+              ${new Date(ord.created_at).toLocaleString()}
+            </div>
+          </div>
+          <span class="status-badge ${statusClass}">${ord.status}</span>
+        </div>
+        <div style="margin: 12px 0; padding: 12px; background: #fbf9f4; border: 1px solid var(--border-light); border-radius: var(--radius-sm);">
+          ${itemsList}
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px dashed var(--border-light);">
+          <div>
+            <span style="font-size: 0.82rem; color: var(--text-muted);">Total Order Value:</span>
+            <strong style="color: var(--forest-deep); font-size: 1.05rem; margin-left: 6px;">${sym}${ord.total_amount.toFixed(2)}</strong>
+          </div>
+          <a href="${waLink}" target="_blank" class="btn-whatsapp-pill" style="padding: 6px 14px; font-size: 0.82rem;">
+            💬 WhatsApp Status
+          </a>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// User Profile & Addresses
+async function openUserProfileModal() {
+  const menu = document.getElementById('user-dropdown-menu');
+  if (menu) menu.classList.remove('show');
+
+  const modal = document.getElementById('user-profile-modal');
+  if (!modal || !state.user) return;
+
+  document.getElementById('profile-name-input').value = state.user.name || '';
+  document.getElementById('profile-email-display').textContent = state.user.email || '';
+  document.getElementById('profile-phone-input').value = state.user.phone || '';
+  document.getElementById('profile-address-input').value = state.user.address || '';
+  document.getElementById('profile-city-input').value = state.user.city || '';
+  document.getElementById('profile-state-input').value = state.user.state || '';
+  document.getElementById('profile-postal-input').value = state.user.postal_code || '';
+
+  modal.classList.add('open');
+}
+
+function closeUserProfileModal() {
+  const modal = document.getElementById('user-profile-modal');
+  if (modal) modal.classList.remove('open');
+}
+
+async function handleProfileSave(e) {
+  e.preventDefault();
+  const btn = document.getElementById('btn-save-profile');
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+
+  const payload = {
+    name: document.getElementById('profile-name-input').value.trim(),
+    phone: document.getElementById('profile-phone-input').value.trim(),
+    address: document.getElementById('profile-address-input').value.trim(),
+    city: document.getElementById('profile-city-input').value.trim(),
+    state: document.getElementById('profile-state-input').value.trim(),
+    postal_code: document.getElementById('profile-postal-input').value.trim()
+  };
+
+  try {
+    const res = await fetch('/api/user/profile', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${state.token}`
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data.success && data.user) {
+      state.user = data.user;
+      renderUserNav();
+      showToast('Profile and address updated!');
+      closeUserProfileModal();
+    } else {
+      alert(data.error || 'Failed to update profile');
+    }
+  } catch (err) {
+    alert('Communication error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save Profile Changes';
+  }
+}
+
+// ==========================================================================
+// Product Quick-View & Details Modal
+// ==========================================================================
+
+function openProductModal(productId) {
+  const prod = state.products.find(p => p.id === productId);
+  if (!prod) return;
+
+  const modal = document.getElementById('product-details-modal');
+  if (!modal) return;
+
+  const sym = state.settings.currency_symbol || '₹';
+  const currentVariant = state.selectedVariants[prod.id] || (prod.variants && prod.variants[0]) || { size: '100 g', price: prod.price };
+
+  document.getElementById('modal-prod-img').src = prod.image_url;
+  document.getElementById('modal-prod-img').alt = prod.name;
+  document.getElementById('modal-prod-category').textContent = prod.category;
+  document.getElementById('modal-prod-botanical').textContent = prod.botanical_name ? `Latin Binomial: ${prod.botanical_name}` : '';
+  document.getElementById('modal-prod-title').textContent = prod.name;
+  document.getElementById('modal-prod-price').textContent = `${sym}${currentVariant.price.toFixed(2)}`;
+
+  const compEl = document.getElementById('modal-prod-compare');
+  if (prod.compare_price) {
+    compEl.textContent = `${sym}${prod.compare_price.toFixed(2)}`;
+    compEl.style.display = 'inline';
+  } else {
+    compEl.style.display = 'none';
+  }
+
+  document.getElementById('modal-prod-desc').textContent = prod.description;
+  document.getElementById('modal-prod-ingredients').textContent = prod.ingredients || '100% Pure Organic Plant Powder';
+  document.getElementById('modal-prod-certifications').textContent = prod.certifications || 'Third-party heavy metal tested • Chemical-free drying • FSSAI compliant facility';
+
+  // Render variant buttons in modal
+  const variantContainer = document.getElementById('modal-variant-options');
+  if (variantContainer) {
+    if (prod.variants && prod.variants.length > 0) {
+      variantContainer.innerHTML = `
+        <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-muted); margin-bottom: 6px;">Select Pack Size:</label>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          ${prod.variants.map(v => `
+            <button
+              class="variant-pill-btn ${v.size === currentVariant.size ? 'active' : ''}"
+              onclick="updateModalVariant(${prod.id}, '${escapeHtml(v.size)}', ${v.price})"
+              style="padding: 6px 14px; font-size: 0.88rem;"
+            >
+              ${escapeHtml(v.size)} — ${sym}${v.price}
+            </button>
+          `).join('')}
+        </div>
+      `;
+    } else {
+      variantContainer.innerHTML = '';
+    }
+  }
+
+  const addBtn = document.getElementById('modal-btn-add-cart');
+  addBtn.onclick = () => {
+    addToCart(prod.id, 1, state.selectedVariants[prod.id]);
+    closeProductModal();
+  };
+
+  modal.classList.add('open');
+}
+
+function updateModalVariant(productId, size, price) {
+  const sym = state.settings.currency_symbol || '₹';
+  state.selectedVariants[productId] = { size, price };
+  const priceEl = document.getElementById('modal-prod-price');
+  if (priceEl) priceEl.textContent = `${sym}${price.toFixed(2)}`;
+
+  const container = document.getElementById('modal-variant-options');
+  if (container) {
+    container.querySelectorAll('.variant-pill-btn').forEach(b => {
+      b.classList.toggle('active', b.textContent.includes(size));
+    });
+  }
+}
+
+function closeProductModal() {
+  const modal = document.getElementById('product-details-modal');
+  if (modal) modal.classList.remove('open');
+}
+
+// ==========================================================================
+// Policy Modals (About, FAQ, Shipping, Returns, Privacy, Terms)
+// ==========================================================================
+
+function openPolicyModal(type) {
+  const modal = document.getElementById('policy-view-modal');
+  if (!modal) return;
+
+  const s = state.settings;
+  const titleEl = document.getElementById('policy-modal-title');
+  const bodyEl = document.getElementById('policy-modal-body');
+
+  const policies = {
+    about: {
+      title: `About ${s.store_name}`,
+      body: `
+        <p style="font-size: 1.05rem; line-height: 1.7; color: var(--text-main); margin-bottom: 16px;">
+          ${escapeHtml(s.brand_story)}
+        </p>
+        <div style="background: #fbf9f4; border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 18px; margin: 20px 0;">
+          <h4 style="color: var(--forest-deep); margin-bottom: 6px; font-weight: 800;">Our Purity Standard</h4>
+          <p style="font-size: 0.9rem; color: var(--text-muted); line-height: 1.6;">${escapeHtml(s.quality_promise)}</p>
+        </div>
+        <p style="font-size: 0.88rem; color: var(--text-muted);">
+          Registered Address: ${escapeHtml(s.address)}<br />
+          Contact Concierge: <a href="mailto:${escapeHtml(s.support_email)}" style="color: var(--primary); font-weight: 700;">${escapeHtml(s.support_email)}</a>
+        </p>
+      `
+    },
+    faq: {
+      title: 'Frequently Asked Questions',
+      body: `
+        <div class="faq-item">
+          <h4>How do I place an order via WhatsApp?</h4>
+          <p>Add your chosen herbal powders and pack sizes to the bag, click Checkout, verify your delivery address, and tap "Continue on WhatsApp". Your order is saved in our database with a reference ID and WhatsApp opens with your order pre-formatted. Our team confirms availability and payment details right there.</p>
+        </div>
+        <div class="faq-item">
+          <h4>Are these single-herb powders 100% pure?</h4>
+          <p>Yes. We use single-origin whole plant leaves and roots. No binders, no maltodextrin, no artificial anti-caking agents, and no synthetics. Each batch is micro-pulverized and heavy metal tested.</p>
+        </div>
+        <div class="faq-item">
+          <h4>How should I store these botanical powders?</h4>
+          <p>Keep the pouch tightly sealed in a cool, dry place away from direct sunlight. Once opened, consume within 6 months for peak freshness.</p>
+        </div>
+        <div class="faq-item">
+          <h4>How long does delivery take?</h4>
+          <p>Deliveries to Bengaluru, Mumbai, Delhi, Hyderabad, and Chennai arrive in 2-3 business days. Other pin codes take 4-5 business days.</p>
+        </div>
+      `
+    },
+    shipping: {
+      title: 'Shipping & Delivery Policy',
+      body: `<p style="line-height: 1.7; color: var(--text-muted); font-size: 0.95rem;">${escapeHtml(s.shipping_policy)}</p>`
+    },
+    returns: {
+      title: 'Returns & Refund Policy',
+      body: `<p style="line-height: 1.7; color: var(--text-muted); font-size: 0.95rem;">${escapeHtml(s.returns_policy)}</p>`
+    },
+    privacy: {
+      title: 'Privacy Policy',
+      body: `<p style="line-height: 1.7; color: var(--text-muted); font-size: 0.95rem;">${escapeHtml(s.privacy_policy)}</p>`
+    },
+    terms: {
+      title: 'Terms of Service & Botanical Disclaimer',
+      body: `<p style="line-height: 1.7; color: var(--text-muted); font-size: 0.95rem;">${escapeHtml(s.terms_policy)}</p>`
+    }
+  };
+
+  const item = policies[type] || policies.about;
+  titleEl.textContent = item.title;
+  bodyEl.innerHTML = item.body;
+  modal.classList.add('open');
+}
+
+function closePolicyModal() {
+  const modal = document.getElementById('policy-view-modal');
+  if (modal) modal.classList.remove('open');
+}
+
+// ==========================================================================
+// Event Listeners & Filtering
+// ==========================================================================
+
+function setupEventListeners() {
+  // Search input with debounce
+  const searchInput = document.getElementById('catalog-search-input');
+  if (searchInput) {
+    let timer;
+    searchInput.addEventListener('input', (e) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        state.searchQuery = e.target.value.trim();
+        loadProducts();
+      }, 300);
+    });
+  }
+
+  // Sorting selector
+  const sortSelect = document.getElementById('catalog-sort-select');
+  if (sortSelect) {
+    sortSelect.addEventListener('change', (e) => {
+      state.sortOrder = e.target.value;
+      loadProducts();
+    });
+  }
+
+  // Close menus on outside click
+  window.addEventListener('click', (e) => {
+    const userMenu = document.getElementById('user-dropdown-menu');
+    if (userMenu && !e.target.closest('.user-menu-wrapper')) {
+      userMenu.classList.remove('show');
+    }
+  });
+}
+
+function filterCategory(cat) {
+  state.activeCategory = cat;
+  document.querySelectorAll('.cat-tab-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.category === cat);
+  });
+  loadProducts();
+}
+
+function handleNewsletterSubmit(e) {
+  e.preventDefault();
+  const input = document.getElementById('newsletter-email-input');
+  if (input && input.value) {
+    showToast('Thank you for joining our herbal wellness circle! 🌿');
+    input.value = '';
+  }
+}
+
+// Toast
+function showToast(message) {
+  const container = document.getElementById('toast-container');
+  if (!container) return;
+
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.innerHTML = `<span>🌿</span> <span>${escapeHtml(message)}</span>`;
+  container.appendChild(toast);
+
+  setTimeout(() => toast.classList.add('show'), 10);
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 300);
+  }, 3200);
+}
+
+function escapeHtml(text) {
+  if (!text) return '';
+  return text.toString()
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
