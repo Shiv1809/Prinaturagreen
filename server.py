@@ -1028,7 +1028,8 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
                 "store_name", "tagline", "whatsapp_number", "support_email", "support_phone",
                 "address", "currency_symbol", "free_shipping_threshold", "standard_shipping_fee",
                 "announcement_bar", "brand_story", "quality_promise", "shipping_policy",
-                "returns_policy", "privacy_policy", "terms_policy", "social_instagram", "social_facebook"
+                "returns_policy", "privacy_policy", "terms_policy", "social_instagram", "social_facebook",
+                "hero_product_id"
             ]:
                 if key in body:
                     cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, str(body[key]).strip()))
@@ -1036,6 +1037,30 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
             conn.commit()
             conn.close()
             return self.send_json({"success": True, "settings": get_settings_dict()})
+
+        # Admin: Set Hero Product
+        if path == "/api/admin/set-hero-product":
+            token = self.get_auth_token()
+            user = get_user_from_token(token)
+            if not user or user["role"] != "admin":
+                return self.send_error_json("Admin access required", 403)
+
+            hero_id = body.get("product_id")
+            if not hero_id:
+                return self.send_error_json("Product ID is required")
+
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute("SELECT id, name FROM products WHERE id = ?", (hero_id,))
+            prod = cursor.fetchone()
+            if not prod:
+                conn.close()
+                return self.send_error_json("Product not found", 404)
+
+            cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('hero_product_id', ?)", (str(hero_id),))
+            conn.commit()
+            conn.close()
+            return self.send_json({"success": True, "hero_product_id": str(hero_id), "product_name": prod["name"], "settings": get_settings_dict()})
 
         # Admin: Change Admin Password
         if path == "/api/admin/change-password":

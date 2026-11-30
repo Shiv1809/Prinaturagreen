@@ -427,6 +427,7 @@ async function loadProducts() {
     if (data.success && data.products) {
       adminState.products = data.products;
       renderAdminProductsTable();
+      populateHeroProductDropdown();
     }
   } catch (err) {
     console.error('Failed to load products:', err);
@@ -438,6 +439,7 @@ function renderAdminProductsTable() {
   if (!tbody) return;
 
   const sym = adminState.settings.currency_symbol || '₹';
+  const heroId = String(adminState.settings.hero_product_id || '1');
 
   if (adminState.products.length === 0) {
     tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 30px; color: var(--text-muted);">No products found.</td></tr>`;
@@ -445,17 +447,21 @@ function renderAdminProductsTable() {
   }
 
   tbody.innerHTML = adminState.products.map(p => {
+    const isHero = String(p.id) === heroId;
     const variantsList = p.variants && p.variants.length > 0
       ? p.variants.map(v => `${v.size}: ${sym}${v.price}`).join(', ')
       : `${sym}${p.price.toFixed(2)}`;
 
     return `
-      <tr>
+      <tr style="${isHero ? 'background: #f0fdf4;' : ''}">
         <td>
           <div style="display: flex; align-items: center; gap: 12px;">
             <img src="${p.image_url}" alt="${escapeHtml(p.name)}" style="width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: #f7f4eb;" />
             <div>
-              <div style="font-weight: 700; color: var(--text-main);">${escapeHtml(p.name)}</div>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span style="font-weight: 700; color: var(--text-main);">${escapeHtml(p.name)}</span>
+                ${isHero ? `<span style="background: #fef08a; color: #854d0e; border: 1px solid #facc15; font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 999px;">⭐ HERO</span>` : ''}
+              </div>
               ${p.botanical_name ? `<div style="font-size: 0.75rem; font-style: italic; color: var(--text-light);">${escapeHtml(p.botanical_name)}</div>` : ''}
               ${p.badge ? `<span class="product-badge-pill" style="position: static; font-size: 0.65rem; padding: 2px 6px;">${escapeHtml(p.badge)}</span>` : ''}
             </div>
@@ -477,7 +483,14 @@ function renderAdminProductsTable() {
           </span>
         </td>
         <td>
-          <div style="display: flex; gap: 6px;">
+          <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+            ${isHero ? `
+              <span style="display: inline-flex; align-items: center; padding: 4px 8px; font-size: 0.75rem; font-weight: 700; color: #15803d; background: #dcfce7; border-radius: 6px; border: 1px solid #86efac;">
+                ✓ Active Hero
+              </span>
+            ` : `
+              <button class="header-btn" style="padding: 4px 10px; font-size: 0.8rem; color: #15803d; border-color: #86efac; background: #f0fdf4;" onclick="setStoreHeroProduct(${p.id})">⭐ Make Hero</button>
+            `}
             <button class="header-btn header-btn-ghost" style="padding: 4px 10px; font-size: 0.8rem;" onclick="openEditProductModal(${p.id})">Edit</button>
             <button class="header-btn" style="padding: 4px 10px; font-size: 0.8rem; color: #b45309;" onclick="archiveProduct(${p.id})">Archive</button>
             <button class="header-btn" style="padding: 4px 10px; font-size: 0.8rem; color: #ef4444;" onclick="permanentlyDeleteProduct(${p.id})">Delete</button>
@@ -792,6 +805,45 @@ async function loadSettings() {
   }
 }
 
+function populateHeroProductDropdown() {
+  const sel = document.getElementById('settings-hero-product');
+  if (!sel) return;
+  const currentHero = String(adminState.settings.hero_product_id || '1');
+  if (adminState.products && adminState.products.length > 0) {
+    sel.innerHTML = adminState.products.map(p => `
+      <option value="${p.id}" ${String(p.id) === currentHero ? 'selected' : ''}>
+        ${escapeHtml(p.name)} (${p.botanical_name || p.category}) - ID #${p.id}
+      </option>
+    `).join('');
+  } else {
+    sel.value = currentHero;
+  }
+}
+
+async function setStoreHeroProduct(productId) {
+  try {
+    const res = await fetch('/api/admin/set-hero-product', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${adminState.token}`
+      },
+      body: JSON.stringify({ product_id: productId })
+    });
+    const data = await res.json();
+    if (data.success) {
+      adminState.settings.hero_product_id = String(productId);
+      showToast(`⭐ Hero product changed to: ${data.product_name}!`);
+      renderAdminProductsTable();
+      populateHeroProductDropdown();
+    } else {
+      alert(data.error || 'Failed to update hero product');
+    }
+  } catch (err) {
+    alert('Communication error updating hero product');
+  }
+}
+
 function renderSettingsForm() {
   const s = adminState.settings;
   const setVal = (id, val) => {
@@ -801,6 +853,8 @@ function renderSettingsForm() {
 
   setVal('settings-store-name', s.store_name);
   setVal('settings-tagline', s.tagline);
+  populateHeroProductDropdown();
+  setVal('settings-hero-product', s.hero_product_id || '1');
   setVal('settings-wa-number', s.whatsapp_number);
   setVal('settings-email', s.support_email);
   setVal('settings-phone', s.support_phone);
@@ -828,6 +882,7 @@ async function handleSettingsSubmit(e) {
   const payload = {
     store_name: getVal('settings-store-name'),
     tagline: getVal('settings-tagline'),
+    hero_product_id: getVal('settings-hero-product') || '1',
     whatsapp_number: getVal('settings-wa-number'),
     support_email: getVal('settings-email'),
     support_phone: getVal('settings-phone'),
@@ -856,8 +911,10 @@ async function handleSettingsSubmit(e) {
     const data = await res.json();
     if (data.success && data.settings) {
       adminState.settings = data.settings;
-      showToast('Store settings & policies saved successfully!');
+      showToast('Store settings & hero product saved successfully!');
       renderStats();
+      renderAdminProductsTable();
+      populateHeroProductDropdown();
     } else {
       alert(data.error || 'Failed to save settings');
     }

@@ -130,6 +130,7 @@ async function loadProducts() {
         }
       });
       renderProducts();
+      renderHeroProduct();
     }
   } catch (err) {
     container.innerHTML = `
@@ -192,6 +193,8 @@ function applySettingsToUI() {
   waLinks.forEach(a => {
     a.href = `https://api.whatsapp.com/send?phone=${cleanWa}&text=${encodeURIComponent(`Hi ${s.store_name}! I have a question about your natural herbal powders.`)}`;
   });
+
+  renderHeroProduct();
 }
 
 function renderCategoryFilters() {
@@ -224,10 +227,12 @@ function renderProducts() {
   const sym = state.settings.currency_symbol || '₹';
 
   container.innerHTML = state.products.map(p => {
-    const currentVariant = state.selectedVariants[p.id] || (p.variants && p.variants[0]) || { size: '100 g', price: p.price };
+    const currentVariant = state.selectedVariants[p.id] || (p.variants && p.variants[0]) || { size: '200 g', price: p.price, mrp: p.compare_price };
     const displayPrice = currentVariant.price || p.price;
+    const displayMrp = currentVariant.mrp || p.compare_price;
+    const displayDiscount = currentVariant.discount || (displayMrp && displayMrp > displayPrice ? Math.round(((displayMrp - displayPrice) / displayMrp) * 100) + '%' : '');
 
-    // Variant pills for 100g, 250g, 500g
+    // Variant pills for 200g, 400g
     let variantPillsHtml = '';
     if (p.variants && p.variants.length > 0) {
       variantPillsHtml = `
@@ -275,10 +280,11 @@ function renderProducts() {
 
           <div class="product-bottom-row">
             <div class="price-container">
-              <span class="price-current" id="card-price-${p.id}">${sym}${displayPrice.toFixed(2)}</span>
-              ${p.compare_price ? `<span class="price-compare">${sym}${p.compare_price.toFixed(2)}</span>` : ''}
+              <span class="price-current" id="card-price-${p.id}">${sym}${displayPrice.toFixed(0)}</span>
+              ${displayMrp && displayMrp > displayPrice ? `<span class="price-compare" id="card-mrp-${p.id}">${sym}${displayMrp.toFixed(0)}</span>` : ''}
+              ${displayDiscount ? `<span class="price-discount-tag" id="card-discount-${p.id}">${displayDiscount.includes('off') ? displayDiscount : displayDiscount + ' off'}</span>` : ''}
             </div>
-            <button class="btn-add-cart" onclick="addToCart(${p.id})" title="Add ${escapeHtml(currentVariant.size || '100g')} to Bag">
+            <button class="btn-add-cart" onclick="addToCart(${p.id})" title="Add ${escapeHtml(currentVariant.size || '200 g')} to Bag">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             </button>
           </div>
@@ -298,8 +304,28 @@ function selectProductVariant(productId, size, event) {
     state.selectedVariants[productId] = found;
     const sym = state.settings.currency_symbol || '₹';
     const priceEl = document.getElementById(`card-price-${productId}`);
+    const mrpEl = document.getElementById(`card-mrp-${productId}`);
+    const discEl = document.getElementById(`card-discount-${productId}`);
+
     if (priceEl) {
-      priceEl.textContent = `${sym}${found.price.toFixed(2)}`;
+      priceEl.textContent = `${sym}${found.price.toFixed(0)}`;
+    }
+    if (mrpEl) {
+      if (found.mrp && found.mrp > found.price) {
+        mrpEl.style.display = 'inline';
+        mrpEl.textContent = `${sym}${found.mrp.toFixed(0)}`;
+      } else {
+        mrpEl.style.display = 'none';
+      }
+    }
+    if (discEl) {
+      const disc = found.discount || (found.mrp && found.mrp > found.price ? Math.round(((found.mrp - found.price) / found.mrp) * 100) + '%' : '');
+      if (disc) {
+        discEl.style.display = 'inline-block';
+        discEl.textContent = disc.includes('off') ? disc : `${disc} off`;
+      } else {
+        discEl.style.display = 'none';
+      }
     }
     // Update active pill styling
     const card = document.querySelector(`.product-card[data-id="${productId}"]`);
@@ -307,6 +333,121 @@ function selectProductVariant(productId, size, event) {
       card.querySelectorAll('.variant-pill-btn').forEach(b => {
         b.classList.toggle('active', b.textContent.trim() === size);
       });
+    }
+
+    // If this product is also currently in hero card, update hero card
+    if (String(productId) === String(state.settings.hero_product_id || '1')) {
+      renderHeroProduct();
+    }
+  }
+}
+
+function renderHeroProduct() {
+  if (!state.products || state.products.length === 0) return;
+  const sym = state.settings.currency_symbol || '₹';
+  const heroId = state.settings.hero_product_id ? String(state.settings.hero_product_id) : '1';
+  
+  // Find product matching hero_product_id or fallback to first product
+  let heroProd = state.products.find(p => String(p.id) === heroId);
+  if (!heroProd) {
+    heroProd = state.products[0];
+  }
+  if (!heroProd) return;
+
+  const cardImg = document.getElementById('hero-card-img');
+  const cardBadge = document.getElementById('hero-card-badge');
+  const cardCategory = document.getElementById('hero-card-category');
+  const cardTitle = document.getElementById('hero-card-title');
+  const cardBotanical = document.getElementById('hero-card-botanical');
+  const cardDesc = document.getElementById('hero-card-desc');
+  const cardPrice = document.getElementById('hero-card-price');
+  const cardMrp = document.getElementById('hero-card-mrp');
+  const cardDiscount = document.getElementById('hero-card-discount');
+  const cardVariants = document.getElementById('hero-card-variants');
+  const btnAdd = document.getElementById('hero-card-btn-add');
+  const btnView = document.getElementById('hero-card-btn-view');
+
+  if (cardImg) {
+    cardImg.src = heroProd.image_url;
+    cardImg.alt = heroProd.name;
+    cardImg.onclick = () => openProductModal(heroProd.id);
+  }
+  if (cardBadge) cardBadge.textContent = heroProd.badge || 'FEATURED HERO';
+  if (cardCategory) cardCategory.textContent = heroProd.category;
+  if (cardTitle) {
+    cardTitle.textContent = heroProd.name;
+    cardTitle.onclick = () => openProductModal(heroProd.id);
+  }
+  if (cardBotanical) cardBotanical.textContent = heroProd.botanical_name || '';
+  if (cardDesc) cardDesc.textContent = heroProd.description;
+
+  const currentVariant = state.selectedVariants[heroProd.id] || (heroProd.variants && heroProd.variants[0]) || { size: '200 g', price: heroProd.price, mrp: heroProd.compare_price };
+  const price = currentVariant.price || heroProd.price;
+  const mrp = currentVariant.mrp || heroProd.compare_price;
+  const discount = currentVariant.discount || (mrp && mrp > price ? Math.round(((mrp - price) / mrp) * 100) + '%' : '');
+
+  if (cardPrice) cardPrice.innerHTML = `<span class="currency-sym">${sym}</span>${price.toFixed(0)}`;
+  if (cardMrp) {
+    if (mrp && mrp > price) {
+      cardMrp.style.display = 'inline';
+      cardMrp.textContent = `${sym}${mrp.toFixed(0)}`;
+    } else {
+      cardMrp.style.display = 'none';
+    }
+  }
+  if (cardDiscount) {
+    if (discount) {
+      cardDiscount.style.display = 'inline-block';
+      cardDiscount.textContent = discount.includes('off') ? discount : `${discount} off`;
+    } else {
+      cardDiscount.style.display = 'none';
+    }
+  }
+
+  // Render variant pills inside hero card
+  if (cardVariants && heroProd.variants && heroProd.variants.length > 0) {
+    cardVariants.innerHTML = heroProd.variants.map(v => `
+      <button
+        class="variant-pill-btn ${v.size === currentVariant.size ? 'active' : ''}"
+        onclick="selectHeroVariant(${heroProd.id}, '${escapeHtml(v.size)}', event)"
+        title="${escapeHtml(v.size)} — ${sym}${v.price}"
+        style="padding: 5px 14px; font-size: 0.85rem;"
+      >
+        ${escapeHtml(v.size)}
+      </button>
+    `).join('');
+  }
+
+  if (btnAdd) {
+    btnAdd.title = `Add ${heroProd.name} (${currentVariant.size}) to Bag`;
+    btnAdd.onclick = () => {
+      addToCart(heroProd.id, 1, state.selectedVariants[heroProd.id] || (heroProd.variants && heroProd.variants[0]));
+    };
+  }
+  if (btnView) {
+    btnView.onclick = () => {
+      openProductModal(heroProd.id);
+    };
+  }
+}
+
+function selectHeroVariant(productId, size, event) {
+  if (event) event.stopPropagation();
+  const prod = state.products.find(p => p.id === productId);
+  if (!prod || !prod.variants) return;
+  const found = prod.variants.find(v => v.size === size);
+  if (found) {
+    state.selectedVariants[productId] = found;
+    renderHeroProduct();
+    // Also sync the card pill if present
+    const card = document.querySelector(`.product-card[data-id="${productId}"]`);
+    if (card) {
+      card.querySelectorAll('.variant-pill-btn').forEach(b => {
+        b.classList.toggle('active', b.textContent.trim() === size);
+      });
+      const sym = state.settings.currency_symbol || '₹';
+      const priceEl = document.getElementById(`card-price-${productId}`);
+      if (priceEl) priceEl.textContent = `${sym}${found.price.toFixed(0)}`;
     }
   }
 }
@@ -1084,21 +1225,25 @@ function openProductModal(productId) {
   if (!modal) return;
 
   const sym = state.settings.currency_symbol || '₹';
-  const currentVariant = state.selectedVariants[prod.id] || (prod.variants && prod.variants[0]) || { size: '100 g', price: prod.price };
+  const currentVariant = state.selectedVariants[prod.id] || (prod.variants && prod.variants[0]) || { size: '200 g', price: prod.price, mrp: prod.compare_price };
+  const price = currentVariant.price || prod.price;
+  const mrp = currentVariant.mrp || prod.compare_price;
 
   document.getElementById('modal-prod-img').src = prod.image_url;
   document.getElementById('modal-prod-img').alt = prod.name;
   document.getElementById('modal-prod-category').textContent = prod.category;
   document.getElementById('modal-prod-botanical').textContent = prod.botanical_name ? `Latin Binomial: ${prod.botanical_name}` : '';
   document.getElementById('modal-prod-title').textContent = prod.name;
-  document.getElementById('modal-prod-price').textContent = `${sym}${currentVariant.price.toFixed(2)}`;
+  document.getElementById('modal-prod-price').textContent = `${sym}${price.toFixed(0)}`;
 
   const compEl = document.getElementById('modal-prod-compare');
-  if (prod.compare_price) {
-    compEl.textContent = `${sym}${prod.compare_price.toFixed(2)}`;
-    compEl.style.display = 'inline';
-  } else {
-    compEl.style.display = 'none';
+  if (compEl) {
+    if (mrp && mrp > price) {
+      compEl.textContent = `${sym}${mrp.toFixed(0)}`;
+      compEl.style.display = 'inline';
+    } else {
+      compEl.style.display = 'none';
+    }
   }
 
   document.getElementById('modal-prod-desc').textContent = prod.description;
@@ -1115,10 +1260,10 @@ function openProductModal(productId) {
           ${prod.variants.map(v => `
             <button
               class="variant-pill-btn ${v.size === currentVariant.size ? 'active' : ''}"
-              onclick="updateModalVariant(${prod.id}, '${escapeHtml(v.size)}', ${v.price})"
+              onclick="updateModalVariant(${prod.id}, '${escapeHtml(v.size)}')"
               style="padding: 6px 14px; font-size: 0.88rem;"
             >
-              ${escapeHtml(v.size)} — ${sym}${v.price}
+              ${escapeHtml(v.size)} — ${sym}${v.price.toFixed(0)} ${v.mrp ? `<span style="text-decoration:line-through; font-size:0.75rem; opacity:0.65; margin-left:4px;">${sym}${v.mrp}</span>` : ''} ${v.discount ? `<span style="color:#16a34a; font-weight:700; font-size:0.75rem; margin-left:4px;">(${v.discount})</span>` : ''}
             </button>
           `).join('')}
         </div>
@@ -1137,11 +1282,26 @@ function openProductModal(productId) {
   modal.classList.add('open');
 }
 
-function updateModalVariant(productId, size, price) {
+function updateModalVariant(productId, size) {
+  const prod = state.products.find(p => p.id === productId);
+  if (!prod || !prod.variants) return;
+  const found = prod.variants.find(v => v.size === size);
+  if (!found) return;
+
   const sym = state.settings.currency_symbol || '₹';
-  state.selectedVariants[productId] = { size, price };
+  state.selectedVariants[productId] = found;
   const priceEl = document.getElementById('modal-prod-price');
-  if (priceEl) priceEl.textContent = `${sym}${price.toFixed(2)}`;
+  if (priceEl) priceEl.textContent = `${sym}${found.price.toFixed(0)}`;
+
+  const compEl = document.getElementById('modal-prod-compare');
+  if (compEl) {
+    if (found.mrp && found.mrp > found.price) {
+      compEl.textContent = `${sym}${found.mrp.toFixed(0)}`;
+      compEl.style.display = 'inline';
+    } else {
+      compEl.style.display = 'none';
+    }
+  }
 
   const container = document.getElementById('modal-variant-options');
   if (container) {
