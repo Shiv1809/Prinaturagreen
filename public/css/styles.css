@@ -221,6 +221,11 @@ input:focus, textarea:focus, select:focus {
   letter-spacing: -0.5px;
 }
 
+.site-logo-img {
+  object-fit: contain;
+  transition: opacity 0.2s ease;
+}
+
 .brand-icon-wrapper {
   width: 40px;
   height: 40px;

@@ -107,7 +107,12 @@ function showLoginView() {
 function showDashboardView() {
   document.getElementById('admin-login-view').style.display = 'none';
   document.getElementById('admin-dashboard-view').style.display = 'block';
-  document.getElementById('admin-display-name').textContent = adminState.admin?.name || 'Store Manager';
+  const displayName = adminState.settings?.admin_name || adminState.settings?.contact_person || adminState.admin?.name || 'Store Manager';
+  document.getElementById('admin-display-name').textContent = displayName;
+  const logoUrl = adminState.settings?.logo_url || '/images/logo.png';
+  document.querySelectorAll('.site-logo-img').forEach(img => {
+    img.src = logoUrl;
+  });
 }
 
 // ==========================================================================
@@ -844,12 +849,148 @@ async function setStoreHeroProduct(productId) {
   }
 }
 
+function updateLogoPreview(url) {
+  const preview = document.getElementById('settings-logo-preview');
+  if (preview && url) {
+    preview.src = url;
+  }
+}
+
+function resetDefaultLogo() {
+  const input = document.getElementById('settings-logo-url');
+  if (input) input.value = '/images/logo.png';
+  updateLogoPreview('/images/logo.png');
+  showToast('Logo reset to default. Click Save to apply.');
+}
+
+async function handleAdminLogoFileUpload(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+
+  if (!file.type.startsWith('image/')) {
+    alert('Please select an image file (PNG, JPG, WebP, SVG).');
+    return;
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    alert('Image file size must be under 5MB.');
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const base64Data = reader.result;
+    showToast('Uploading logo image...');
+    try {
+      const res = await fetch('/api/admin/upload-logo', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${adminState.token}`
+        },
+        body: JSON.stringify({
+          image_data: base64Data,
+          filename: file.name
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.logo_url) {
+        adminState.settings.logo_url = data.logo_url;
+        const logoInput = document.getElementById('settings-logo-url');
+        if (logoInput) logoInput.value = data.logo_url;
+        updateLogoPreview(data.logo_url);
+        document.querySelectorAll('.site-logo-img').forEach(img => {
+          img.src = data.logo_url;
+        });
+        showToast('Logo image uploaded and updated successfully!');
+      } else {
+        alert(data.error || 'Failed to upload logo image');
+      }
+    } catch (err) {
+      alert('Communication error uploading logo');
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+async function handleAdminProfileSubmit(e) {
+  if (e) e.preventDefault();
+  const newName = (document.getElementById('profile-admin-name')?.value || '').trim();
+  const alertEl = document.getElementById('admin-profile-alert');
+  const btn = document.getElementById('btn-save-admin-name');
+
+  if (!newName) {
+    alert('Please enter a valid administrator name.');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Updating...';
+
+  try {
+    const res = await fetch('/api/admin/update-profile', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${adminState.token}`
+      },
+      body: JSON.stringify({ name: newName })
+    });
+    const data = await res.json();
+    if (data.success) {
+      if (adminState.settings) {
+        adminState.settings.admin_name = newName;
+        adminState.settings.contact_person = newName;
+      }
+      const adminNameDisplay = document.getElementById('admin-display-name');
+      if (adminNameDisplay) adminNameDisplay.textContent = newName;
+      const settingsAdminInput = document.getElementById('settings-admin-name');
+      if (settingsAdminInput) settingsAdminInput.value = newName;
+
+      if (alertEl) {
+        alertEl.style.display = 'block';
+        alertEl.style.background = '#dcfce7';
+        alertEl.style.border = '1px solid #86efac';
+        alertEl.style.color = '#15803d';
+        alertEl.textContent = 'Administrator profile name updated successfully!';
+      }
+      showToast('Admin name updated successfully!');
+    } else {
+      if (alertEl) {
+        alertEl.style.display = 'block';
+        alertEl.style.background = '#fee2e2';
+        alertEl.style.border = '1px solid #fca5a5';
+        alertEl.style.color = '#b91c1c';
+        alertEl.textContent = data.error || 'Failed to update name';
+      }
+    }
+  } catch (err) {
+    alert('Network error while updating profile');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Update Admin Name';
+  }
+}
+
 function renderSettingsForm() {
   const s = adminState.settings;
   const setVal = (id, val) => {
     const el = document.getElementById(id);
     if (el) el.value = val || '';
   };
+
+  const currentAdminName = s.admin_name || s.contact_person || (adminState.admin && adminState.admin.name) || 'Prateek Mishra';
+  setVal('settings-admin-name', currentAdminName);
+  setVal('profile-admin-name', currentAdminName);
+  const adminNameDisplay = document.getElementById('admin-display-name');
+  if (adminNameDisplay) adminNameDisplay.textContent = currentAdminName;
+
+  const logoUrl = s.logo_url || '/images/logo.png';
+  setVal('settings-logo-url', logoUrl);
+  updateLogoPreview(logoUrl);
+  document.querySelectorAll('.site-logo-img').forEach(img => {
+    img.src = logoUrl;
+  });
 
   setVal('settings-store-name', s.store_name);
   setVal('settings-tagline', s.tagline);
@@ -882,6 +1023,9 @@ async function handleSettingsSubmit(e) {
   const payload = {
     store_name: getVal('settings-store-name'),
     tagline: getVal('settings-tagline'),
+    logo_url: getVal('settings-logo-url') || '/images/logo.png',
+    admin_name: getVal('settings-admin-name'),
+    contact_person: getVal('settings-admin-name'),
     hero_product_id: getVal('settings-hero-product') || '1',
     whatsapp_number: getVal('settings-wa-number'),
     support_email: getVal('settings-email'),
@@ -911,7 +1055,17 @@ async function handleSettingsSubmit(e) {
     const data = await res.json();
     if (data.success && data.settings) {
       adminState.settings = data.settings;
-      showToast('Store settings & hero product saved successfully!');
+      const logoUrl = adminState.settings.logo_url || '/images/logo.png';
+      document.querySelectorAll('.site-logo-img').forEach(img => {
+        img.src = logoUrl;
+      });
+      const newAdminName = adminState.settings.admin_name || getVal('settings-admin-name');
+      const adminNameDisplay = document.getElementById('admin-display-name');
+      if (adminNameDisplay && newAdminName) adminNameDisplay.textContent = newAdminName;
+      const profileNameInput = document.getElementById('profile-admin-name');
+      if (profileNameInput && newAdminName) profileNameInput.value = newAdminName;
+
+      showToast('Store settings, logo & admin profile saved successfully!');
       renderStats();
       renderAdminProductsTable();
       populateHeroProductDropdown();

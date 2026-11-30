@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 import secrets
 import sqlite3
 import re
+import base64
 from database import get_db, init_db, hash_password, verify_password
 
 PORT = 5000
@@ -1029,14 +1030,75 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
                 "address", "currency_symbol", "free_shipping_threshold", "standard_shipping_fee",
                 "announcement_bar", "brand_story", "quality_promise", "shipping_policy",
                 "returns_policy", "privacy_policy", "terms_policy", "social_instagram", "social_facebook",
-                "hero_product_id"
+                "hero_product_id", "logo_url", "admin_name", "contact_person"
             ]:
                 if key in body:
                     cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, str(body[key]).strip()))
 
+            admin_name = body.get("admin_name") or body.get("contact_person")
+            if admin_name and str(admin_name).strip():
+                cursor.execute("UPDATE users SET name = ? WHERE id = ?", (str(admin_name).strip(), user["id"]))
+
             conn.commit()
             conn.close()
             return self.send_json({"success": True, "settings": get_settings_dict()})
+
+        # Admin: Update Profile (Admin Name)
+        if path == "/api/admin/update-profile":
+            token = self.get_auth_token()
+            user = get_user_from_token(token)
+            if not user or user["role"] != "admin":
+                return self.send_error_json("Admin access required", 403)
+
+            new_name = str(body.get("name", "")).strip()
+            if not new_name:
+                return self.send_error_json("Admin name cannot be empty")
+
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute("UPDATE users SET name = ? WHERE id = ?", (new_name, user["id"]))
+            cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('admin_name', ?)", (new_name,))
+            cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('contact_person', ?)", (new_name,))
+            conn.commit()
+            conn.close()
+            return self.send_json({"success": True, "message": "Admin profile updated successfully", "name": new_name, "settings": get_settings_dict()})
+
+        # Admin: Upload Logo
+        if path == "/api/admin/upload-logo":
+            token = self.get_auth_token()
+            user = get_user_from_token(token)
+            if not user or user["role"] != "admin":
+                return self.send_error_json("Admin access required", 403)
+
+            image_data = body.get("image_data")
+            if not image_data or "," not in image_data:
+                return self.send_error_json("Invalid image data provided")
+
+            header, b64_data = image_data.split(",", 1)
+            ext = "png"
+            if "jpeg" in header or "jpg" in header:
+                ext = "jpg"
+            elif "webp" in header:
+                ext = "webp"
+            elif "svg" in header:
+                ext = "svg"
+
+            try:
+                raw_bytes = base64.b64decode(b64_data)
+                filename = f"logo_{int(datetime.utcnow().timestamp())}.{ext}"
+                filepath = os.path.join(PUBLIC_DIR, "images", filename)
+                with open(filepath, "wb") as f:
+                    f.write(raw_bytes)
+                logo_url = f"/images/{filename}"
+
+                conn = get_db()
+                cursor = conn.cursor()
+                cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('logo_url', ?)", (logo_url,))
+                conn.commit()
+                conn.close()
+                return self.send_json({"success": True, "logo_url": logo_url, "settings": get_settings_dict()})
+            except Exception as e:
+                return self.send_error_json(f"Failed to save logo image: {str(e)}")
 
         # Admin: Set Hero Product
         if path == "/api/admin/set-hero-product":

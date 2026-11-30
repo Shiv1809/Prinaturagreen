@@ -149,6 +149,12 @@ function applySettingsToUI() {
   const s = state.settings;
   const sym = s.currency_symbol || '₹';
 
+  // Site Logo
+  const logoUrl = s.logo_url || '/images/logo.png';
+  document.querySelectorAll('.site-logo-img').forEach(img => {
+    img.src = logoUrl;
+  });
+
   // Currency symbols
   document.querySelectorAll('.currency-sym').forEach(el => el.textContent = sym);
 
@@ -679,23 +685,10 @@ function handleCheckoutClick() {
 
 function selectPaymentMethod(type) {
   const onlineCard = document.getElementById('card-pay-online');
-  const codCard = document.getElementById('card-pay-cod');
   const onlineRadio = document.getElementById('pay-opt-online');
-  const codRadio = document.getElementById('pay-opt-cod');
-
-  if (type === 'cod') {
-    if (codRadio) codRadio.checked = true;
-    if (onlineRadio) onlineRadio.checked = false;
-    if (codCard) codCard.classList.add('active');
-    if (onlineCard) onlineCard.classList.remove('active');
-    state.selectedPayment = 'Cash on Delivery (Pay on Delivery)';
-  } else {
-    if (onlineRadio) onlineRadio.checked = true;
-    if (codRadio) codRadio.checked = false;
-    if (onlineCard) onlineCard.classList.add('active');
-    if (codCard) codCard.classList.remove('active');
-    state.selectedPayment = 'Online Payment (Pending Gateway)';
-  }
+  if (onlineRadio) onlineRadio.checked = true;
+  if (onlineCard) onlineCard.classList.add('active');
+  state.selectedPayment = 'Online Payment (Pending Gateway)';
 }
 
 function openCheckoutModal() {

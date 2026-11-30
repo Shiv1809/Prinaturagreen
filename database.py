@@ -256,7 +256,9 @@ def init_db():
         "terms_policy": "Products sold by Prinatura are traditional dietary botanical powders. They are not intended to diagnose, treat, cure, or prevent any illness. We advise consulting an Ayurvedic doctor or healthcare professional before taking herbal supplements, especially during pregnancy or under existing medical care.",
         "social_instagram": "https://instagram.com/prinatura",
         "social_facebook": "https://facebook.com/prinatura",
-        "hero_product_id": "1"
+        "hero_product_id": "1",
+        "logo_url": "/images/logo.png",
+        "admin_name": "Prateek Mishra"
     }
     for k, v in default_settings.items():
         cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (k, v))

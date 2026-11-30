@@ -297,10 +297,10 @@
   <div id="admin-login-view" class="admin-login-wrapper">
     <div class="admin-login-box">
       <div style="text-align: center; margin-bottom: 26px;">
-        <img src="/images/logo.jpg" alt="Prinatura Logo" style="width: 76px; height: 76px; border-radius: 50%; object-fit: cover; margin: 0 auto 14px auto; display: block; box-shadow: 0 4px 15px rgba(25, 56, 30, 0.2); border: 2px solid var(--accent-gold);" />
-        <h2 style="font-size: 1.5rem; font-weight: 800; color: var(--forest-deep); margin-bottom: 2px;">Prinatura Operations</h2>
+        <img src="/images/logo.png" alt="Aayusukham Logo" class="site-logo-img" style="max-height: 52px; width: auto; max-width: 230px; object-fit: contain; margin: 0 auto 16px auto; display: block;" />
+        <h2 style="font-size: 1.5rem; font-weight: 800; color: var(--forest-deep); margin-bottom: 2px;">Operations Portal</h2>
         <div style="font-size: 0.8rem; font-weight: 700; color: var(--accent-gold); letter-spacing: 0.5px;">Pure.Natural.Organic</div>
-        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">Protected admin sign-in & live WhatsApp order dispatch</p>
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">Protected admin sign-in & live order dispatch</p>
       </div>
 
       <div id="admin-login-error" style="display: none; background: #FEF2F2; border: 1px solid #FECACA; color: #B91C1C; padding: 10px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 16px;"></div>
@@ -336,11 +336,7 @@
     <aside class="admin-sidebar">
       <div class="admin-sidebar-header">
         <div class="brand-logo" style="color: #ffffff; font-size: 1.2rem; display: flex; align-items: center; gap: 10px;">
-          <img src="/images/logo.jpg" alt="Prinatura" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 1.5px solid var(--accent-gold);" />
-          <div>
-            <div>Prinatura</div>
-            <div style="font-size: 0.68rem; color: var(--accent-gold); font-weight: 700; letter-spacing: 0.5px;">Pure.Natural.Organic</div>
-          </div>
+          <img src="/images/logo.png" alt="Aayusukham" class="site-logo-img" style="height: 34px; width: auto; max-width: 160px; object-fit: contain; background: #ffffff; padding: 2px 6px; border-radius: 4px;" />
         </div>
         <div style="font-size: 0.72rem; color: #86EFAC; font-weight: 700; margin-top: 6px; letter-spacing: 0.5px;">
           ● OPERATIONS ENGINE ACTIVE
@@ -619,15 +615,21 @@
             <form onsubmit="handleSettingsSubmit(event)">
               <!-- Card 1: Essential Contact & WhatsApp -->
               <div class="admin-settings-card">
-                <h4>📱 WhatsApp Ordering & Direct Contact</h4>
+                <h4>📱 Store Administration & WhatsApp Ordering</h4>
                 
-                <div class="form-group">
-                  <label for="settings-wa-number">Store WhatsApp Business Number (Digits Only with Country Code) *</label>
-                  <input type="text" id="settings-wa-number" placeholder="919424704981" required />
-                  <span style="font-size: 0.78rem; color: var(--text-muted);">
-                    Orders submitted by customers are formatted with items, variants, and addresses, then opened via <code>wa.me/&lt;number&gt;</code>. Default demo is <code>919424704981</code>.
-                  </span>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                  <div class="form-group">
+                    <label for="settings-admin-name">Admin / Store Owner Full Name *</label>
+                    <input type="text" id="settings-admin-name" placeholder="Prateek Mishra" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="settings-wa-number">Store WhatsApp Business Number *</label>
+                    <input type="text" id="settings-wa-number" placeholder="919424704981" required />
+                  </div>
                 </div>
+                <span style="font-size: 0.78rem; color: var(--text-muted); display: block; margin-top: -6px; margin-bottom: 12px;">
+                  Orders and notifications use this verified WhatsApp number and admin contact name.
+                </span>
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
                   <div class="form-group">
@@ -664,6 +666,33 @@
                 <div class="form-group">
                   <label for="settings-tagline">Tagline</label>
                   <input type="text" id="settings-tagline" value="Pure.Natural.Organic" />
+                </div>
+
+                <!-- Option to change Brand Logo -->
+                <div class="form-group" style="padding: 16px; background: #fafaf9; border: 1.5px solid var(--border-light); border-radius: 8px; margin: 16px 0;">
+                  <label style="font-weight: 700; color: var(--forest-deep); display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+                    🖼️ Website Brand Logo
+                  </label>
+                  <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 12px;">
+                    Change your store logo displayed across the storefront and operations console. Enter an image URL/path or upload a new image from your device.
+                  </p>
+                  <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
+                    <div style="background: #ffffff; border: 1.5px solid var(--border-light); border-radius: 6px; padding: 6px 14px; display: flex; align-items: center; justify-content: center; min-height: 52px; min-width: 170px;">
+                      <img id="settings-logo-preview" src="/images/logo.png" alt="Current Logo Preview" style="max-height: 44px; max-width: 190px; object-fit: contain;" />
+                    </div>
+                    <div style="flex: 1; min-width: 240px;">
+                      <input type="text" id="settings-logo-url" placeholder="/images/logo.png or https://..." value="/images/logo.png" oninput="updateLogoPreview(this.value)" style="margin-bottom: 8px;" />
+                      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <input type="file" id="settings-logo-file-input" accept="image/*" style="display: none;" onchange="handleAdminLogoFileUpload(event)" />
+                        <button type="button" class="header-btn header-btn-ghost" onclick="document.getElementById('settings-logo-file-input').click()" style="padding: 6px 14px; font-size: 0.82rem; font-weight: 700;">
+                          📁 Upload Logo Image
+                        </button>
+                        <button type="button" class="header-btn header-btn-ghost" onclick="resetDefaultLogo()" style="padding: 6px 14px; font-size: 0.82rem; color: var(--text-muted);">
+                          ↺ Reset to Default
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 <div class="form-group" style="padding: 16px; background: #f0f7f2; border: 1.5px solid #2d6a4f; border-radius: 8px; margin: 16px 0;">
@@ -745,9 +774,29 @@
               </button>
             </form>
 
-            <!-- Card 5: Admin Security & Password Change -->
+            <!-- Card 5: Admin Security & Profile -->
             <div class="admin-settings-card" id="admin-security-card">
-              <h4>🔐 Security & Admin Password</h4>
+              <h4>🔐 Administrator Profile & Security</h4>
+              
+              <!-- Quick Profile Name Update Form -->
+              <div style="margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border-light);">
+                <h5 style="font-size: 1rem; color: var(--forest-deep); margin-bottom: 4px;">👤 Administrator Full Name</h5>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 12px;">
+                  Update your administrator display name shown across this operations portal and order dispatches.
+                </p>
+                <div id="admin-profile-alert" style="display: none; padding: 10px 14px; border-radius: var(--radius-sm); font-size: 0.85rem; margin-bottom: 12px;"></div>
+                <form onsubmit="handleAdminProfileSubmit(event)" style="display: flex; gap: 10px; align-items: flex-end;">
+                  <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                    <label for="profile-admin-name">Admin Name *</label>
+                    <input type="text" id="profile-admin-name" placeholder="Prateek Mishra" required />
+                  </div>
+                  <button type="submit" id="btn-save-admin-name" class="btn-primary" style="padding: 10px 20px; font-size: 0.88rem; white-space: nowrap; height: 42px;">
+                    Update Admin Name
+                  </button>
+                </form>
+              </div>
+
+              <h5 style="font-size: 1rem; color: var(--forest-deep); margin-bottom: 4px;">🔑 Change Password</h5>
               <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px;">
                 Change the password used to access this operations console.
               </p>
