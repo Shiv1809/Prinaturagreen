@@ -47,6 +47,71 @@ def get_user_from_token(token: str):
         return None
     return dict(row)
 
+def validate_email_address(email: str) -> tuple[bool, str]:
+    if not email:
+        return False, "Email address is required"
+    email = email.strip().lower()
+
+    # 1. Regex check
+    email_regex = r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$'
+    if not re.match(email_regex, email) or ".." in email or len(email) > 254:
+        return False, "Please provide a valid email format (e.g. name@domain.com)"
+
+    parts = email.split('@')
+    if len(parts) != 2:
+        return False, "Invalid email address structure"
+
+    local, domain = parts
+    if len(local) > 64:
+        return False, "Email username is too long"
+
+    if '.' not in domain:
+        return False, "Email domain must include a valid extension (e.g. .com, .in)"
+
+    domain_parts = domain.split('.')
+    tld = domain_parts[-1]
+    if len(tld) < 2 or not tld.isalpha():
+        return False, "Email top-level domain is invalid (must be at least 2 letters, e.g. .com)"
+
+    # 2. Block disposable/temporary email providers
+    disposable_domains = {
+        'mailinator.com', 'tempmail.com', '10minutemail.com', 'guerrillamail.com',
+        'yopmail.com', 'trashmail.com', 'throwawaymail.com', 'sharklasers.com',
+        'getairmail.com', 'dispostable.com', 'temp-mail.org', 'fakeinbox.com'
+    }
+    if domain in disposable_domains:
+        return False, "Temporary / disposable email addresses are not permitted. Please use a permanent email."
+
+    # 3. Detect domain typos
+    common_typos = {
+        'gamil.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gmaill.com': 'gmail.com',
+        'gamil.co': 'gmail.com', 'gmial.com': 'gmail.com',
+        'yaho.com': 'yahoo.com', 'yahooo.com': 'yahoo.com',
+        'hotmial.com': 'hotmail.com', 'hotmai.com': 'hotmail.com',
+        'outlok.com': 'outlook.com', 'outloo.com': 'outlook.com'
+    }
+    if domain in common_typos:
+        return False, f"Domain typo detected: did you mean @{common_typos[domain]}?"
+
+    # 4. Optional DNS / socket check
+    try:
+        import socket
+        socket.setdefaulttimeout(1.5)
+        socket.getaddrinfo(domain, 80, socket.AF_UNSPEC, socket.SOCK_STREAM)
+    except socket.gaierror:
+        try:
+            socket.getaddrinfo('google.com', 80)
+            return False, f"Domain '@{domain}' could not be reached or does not exist"
+        except Exception:
+            pass  # Offline / sandbox mode fallback
+    except Exception:
+        pass
+
+    return True, "Valid email"
+
+def generate_otp() -> str:
+    return f"{secrets.randbelow(900000) + 100000:06d}"
+
 def get_settings_dict():
     conn = get_db()
     cursor = conn.cursor()
@@ -429,6 +494,11 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
         # -------------------------------------------------------------
         # User Authentication & Recovery
         # -------------------------------------------------------------
+        if path == "/api/auth/validate-email":
+            email = (body.get("email") or "").strip().lower()
+            is_valid, msg = validate_email_address(email)
+            return self.send_json({"success": True, "valid": is_valid, "message": msg})
+
         if path == "/api/auth/register":
             name = (body.get("name") or "").strip()
             email = (body.get("email") or "").strip().lower()
@@ -441,6 +511,11 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
 
             if not name or not email or not password or not phone:
                 return self.send_error_json("Name, email, phone, and password are required")
+
+            # Validate email ID strictly
+            is_valid, err_msg = validate_email_address(email)
+            if not is_valid:
+                return self.send_error_json(err_msg)
 
             if len(password) < 6:
                 return self.send_error_json("Password must be at least 6 characters")
@@ -460,8 +535,8 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
             hashed, salt = hash_password(password)
             try:
                 cursor.execute('''
-                    INSERT INTO users (name, email, phone, password_hash, salt, address, city, state, postal_code, role)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'user')
+                    INSERT INTO users (name, email, phone, password_hash, salt, address, city, state, postal_code, role, email_verified)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'user', 0)
                 ''', (name, email, phone, hashed, salt, address, city, state, postal_code))
                 user_id = cursor.lastrowid
 
@@ -472,27 +547,30 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
                         VALUES (?, 'Home', ?, ?, ?, ?, ?, ?, 1)
                     ''', (user_id, name, phone, address, city, state, postal_code))
 
+                # Generate 6-digit OTP for email verification
+                otp_code = generate_otp()
+                temp_token = secrets.token_urlsafe(32)
+                expires_at = (datetime.utcnow() + timedelta(minutes=10)).isoformat()
+                cursor.execute('''
+                    INSERT INTO email_otps (email, user_id, otp_code, temp_token, purpose, expires_at)
+                    VALUES (?, ?, ?, ?, 'register', ?)
+                ''', (email, user_id, otp_code, temp_token, expires_at))
+
                 conn.commit()
             except Exception as e:
                 conn.close()
                 return self.send_error_json(f"Registration failed: {str(e)}")
             conn.close()
 
-            token = generate_session_token(user_id, "user")
+            print(f"[OTP DISPATCH] 6-digit verification code for {email}: {otp_code}")
             return self.send_json({
                 "success": True,
-                "token": token,
-                "user": {
-                    "id": user_id,
-                    "name": name,
-                    "email": email,
-                    "phone": phone,
-                    "address": address,
-                    "city": city,
-                    "state": state,
-                    "postal_code": postal_code,
-                    "role": "user"
-                }
+                "requires_otp": True,
+                "email": email,
+                "temp_token": temp_token,
+                "purpose": "register",
+                "message": f"Account created! A 6-digit verification code has been sent to {email}.",
+                "demo_otp": otp_code
             })
 
         if path == "/api/auth/login":
@@ -502,18 +580,110 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
             if not email or not password:
                 return self.send_error_json("Email and password are required")
 
+            is_valid, err_msg = validate_email_address(email)
+            if not is_valid:
+                return self.send_error_json(err_msg)
+
             conn = get_db()
             cursor = conn.cursor()
             cursor.execute("SELECT * FROM users WHERE email = ?", (email,))
             user = cursor.fetchone()
-            conn.close()
 
             if not user or not verify_password(password, user["password_hash"], user["salt"]):
+                conn.close()
                 return self.send_error_json("Invalid email or password", 401)
+
+            # If user is staff admin, direct login
+            if user["role"] == "admin":
+                conn.close()
+                token = generate_session_token(user["id"], user["role"])
+                return self.send_json({
+                    "success": True,
+                    "token": token,
+                    "user": {
+                        "id": user["id"],
+                        "name": user["name"],
+                        "email": user["email"],
+                        "phone": user["phone"],
+                        "address": user["address"],
+                        "city": user["city"],
+                        "state": user["state"],
+                        "postal_code": user["postal_code"],
+                        "role": user["role"]
+                    }
+                })
+
+            # For customer login, generate 6-digit OTP verification code
+            otp_code = generate_otp()
+            temp_token = secrets.token_urlsafe(32)
+            expires_at = (datetime.utcnow() + timedelta(minutes=10)).isoformat()
+            cursor.execute('''
+                INSERT INTO email_otps (email, user_id, otp_code, temp_token, purpose, expires_at)
+                VALUES (?, ?, ?, ?, 'login', ?)
+            ''', (email, user["id"], otp_code, temp_token, expires_at))
+            conn.commit()
+            conn.close()
+
+            print(f"[OTP DISPATCH] 6-digit login verification code for {email}: {otp_code}")
+            return self.send_json({
+                "success": True,
+                "requires_otp": True,
+                "email": email,
+                "temp_token": temp_token,
+                "purpose": "login",
+                "message": f"A 6-digit verification code has been sent to {email}.",
+                "demo_otp": otp_code
+            })
+
+        if path == "/api/auth/verify-otp":
+            email = (body.get("email") or "").strip().lower()
+            otp_code = (body.get("otp") or "").strip()
+            temp_token = (body.get("temp_token") or "").strip()
+
+            if not email or not otp_code:
+                return self.send_error_json("Email and 6-digit OTP code are required")
+
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute('''
+                SELECT * FROM email_otps
+                WHERE email = ? AND otp_code = ? AND used = 0
+                ORDER BY id DESC LIMIT 1
+            ''', (email, otp_code))
+            otp_record = cursor.fetchone()
+
+            if not otp_record:
+                conn.close()
+                return self.send_error_json("Invalid verification code. Please check and try again.", 400)
+
+            # Check expiry
+            try:
+                expires_at = datetime.fromisoformat(otp_record["expires_at"])
+                if expires_at < datetime.utcnow():
+                    conn.close()
+                    return self.send_error_json("Verification code has expired. Please request a new one.", 400)
+            except Exception:
+                pass
+
+            # Mark OTP as used
+            cursor.execute("UPDATE email_otps SET used = 1 WHERE id = ?", (otp_record["id"],))
+
+            # Fetch user
+            cursor.execute("SELECT * FROM users WHERE email = ?", (email,))
+            user = cursor.fetchone()
+            if not user:
+                conn.close()
+                return self.send_error_json("User account not found", 404)
+
+            # Mark user verified
+            cursor.execute("UPDATE users SET email_verified = 1 WHERE id = ?", (user["id"],))
+            conn.commit()
+            conn.close()
 
             token = generate_session_token(user["id"], user["role"])
             return self.send_json({
                 "success": True,
+                "message": "Email verified successfully! You are now logged in.",
                 "token": token,
                 "user": {
                     "id": user["id"],
@@ -526,6 +696,52 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
                     "postal_code": user["postal_code"],
                     "role": user["role"]
                 }
+            })
+
+        if path == "/api/auth/resend-otp":
+            email = (body.get("email") or "").strip().lower()
+            if not email:
+                return self.send_error_json("Email is required")
+
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute("SELECT id FROM users WHERE email = ?", (email,))
+            user = cursor.fetchone()
+            if not user:
+                conn.close()
+                return self.send_error_json("No account associated with this email", 404)
+
+            # Rate limiting: 15 seconds cooldown
+            cursor.execute('''
+                SELECT created_at FROM email_otps
+                WHERE email = ? ORDER BY id DESC LIMIT 1
+            ''', (email,))
+            last_otp = cursor.fetchone()
+            if last_otp and last_otp["created_at"]:
+                try:
+                    last_time = datetime.fromisoformat(last_otp["created_at"].replace("Z", ""))
+                    if (datetime.utcnow() - last_time).total_seconds() < 15:
+                        conn.close()
+                        return self.send_error_json("Please wait 15 seconds before requesting another code", 429)
+                except Exception:
+                    pass
+
+            otp_code = generate_otp()
+            temp_token = secrets.token_urlsafe(32)
+            expires_at = (datetime.utcnow() + timedelta(minutes=10)).isoformat()
+            cursor.execute('''
+                INSERT INTO email_otps (email, user_id, otp_code, temp_token, purpose, expires_at)
+                VALUES (?, ?, ?, ?, 'resend', ?)
+            ''', (email, user["id"], otp_code, temp_token, expires_at))
+            conn.commit()
+            conn.close()
+
+            print(f"[OTP DISPATCH] Re-sent 6-digit code for {email}: {otp_code}")
+            return self.send_json({
+                "success": True,
+                "message": f"A fresh verification code has been sent to {email}.",
+                "temp_token": temp_token,
+                "demo_otp": otp_code
             })
 
         # Password Recovery

@@ -1537,6 +1537,67 @@ input:focus, textarea:focus, select:focus {
   transform: translateY(-2px);
 }
 
+/* OTP Verification UI & Email Validation Styles */
+.otp-inputs-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 16px 0;
+}
+
+.otp-digit-input {
+  width: 48px;
+  height: 54px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  text-align: center;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--border-light);
+  background: #ffffff;
+  color: var(--forest-deep);
+  transition: var(--transition);
+  outline: none;
+  font-family: inherit;
+}
+
+.otp-digit-input:focus {
+  border-color: var(--primary);
+  background: #fdfcf9;
+  box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
+}
+
+.otp-digit-input.filled {
+  border-color: var(--primary);
+  background: #f0fdf4;
+}
+
+.email-feedback-error {
+  color: #dc2626;
+  font-size: 0.78rem;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.email-feedback-suggestion {
+  color: #d97706;
+  font-size: 0.78rem;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.email-feedback-success {
+  color: #16a34a;
+  font-size: 0.78rem;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 /* User Account Modal */
 .user-account-modal .modal-card {
   max-width: 650px;

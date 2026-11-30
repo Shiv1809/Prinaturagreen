@@ -865,31 +865,375 @@ function openAuthModal(mode = 'login', alertMessage = null) {
 function closeAuthModal() {
   const modal = document.getElementById('auth-modal');
   if (modal) modal.classList.remove('open');
+  if (otpVerificationState.timerInterval) {
+    clearInterval(otpVerificationState.timerInterval);
+    otpVerificationState.timerInterval = null;
+  }
+}
+
+// ==========================================================================
+// Email Validation & OTP Verification State
+// ==========================================================================
+let otpVerificationState = {
+  email: '',
+  tempToken: '',
+  purpose: 'login',
+  timerInterval: null,
+  countdown: 30
+};
+
+function validateEmailFormat(email) {
+  if (!email) return { valid: false, message: 'Email is required' };
+  
+  const emailRegex = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+  if (!emailRegex.test(email)) {
+    return { valid: false, message: 'Please enter a valid email format (e.g. name@example.com)' };
+  }
+  
+  const parts = email.split('@');
+  if (parts.length !== 2) return { valid: false, message: 'Invalid email address' };
+  
+  const domain = parts[1].toLowerCase();
+  if (!domain.includes('.')) {
+    return { valid: false, message: 'Domain must include an extension (e.g. .com, .in)' };
+  }
+  
+  const domainParts = domain.split('.');
+  const tld = domainParts[domainParts.length - 1];
+  if (tld.length < 2 || !/^[a-zA-Z]+$/.test(tld)) {
+    return { valid: false, message: 'Invalid domain extension (TLD)' };
+  }
+  
+  const typos = {
+    'gamil.com': 'gmail.com',
+    'gmai.com': 'gmail.com',
+    'gmial.com': 'gmail.com',
+    'yaho.com': 'yahoo.com',
+    'hotmial.com': 'hotmail.com',
+    'outlok.com': 'outlook.com',
+    'icld.com': 'icloud.com'
+  };
+  if (typos[domain]) {
+    return { valid: false, suggestion: true, message: `Did you mean @${typos[domain]}?` };
+  }
+  
+  const disposable = [
+    'mailinator.com', 'tempmail.com', 'guerrillamail.com', '10minutemail.com',
+    'throwawaymail.com', 'yopmail.com', 'sharklasers.com', 'getairmail.com',
+    'dispostable.com', 'fakemailgenerator.com'
+  ];
+  if (disposable.includes(domain)) {
+    return { valid: false, message: 'Disposable or temporary email addresses are not permitted.' };
+  }
+  
+  return { valid: true, message: 'Valid email format' };
+}
+
+async function handleEmailInputValidation(inputId, feedbackId) {
+  const input = document.getElementById(inputId);
+  const feedback = document.getElementById(feedbackId);
+  if (!input || !feedback) return;
+  
+  const val = input.value.trim();
+  if (!val) {
+    feedback.style.display = 'none';
+    feedback.innerHTML = '';
+    return;
+  }
+  
+  const result = validateEmailFormat(val);
+  feedback.style.display = 'block';
+  if (!result.valid) {
+    feedback.className = result.suggestion ? 'email-feedback-suggestion' : 'email-feedback-error';
+    feedback.innerHTML = `⚠️ <span>${result.message}</span>`;
+  } else {
+    feedback.className = 'email-feedback-success';
+    feedback.innerHTML = `✓ <span>Valid email address</span>`;
+  }
+}
+
+async function handleEmailBlurValidation(inputId, feedbackId) {
+  const input = document.getElementById(inputId);
+  const feedback = document.getElementById(feedbackId);
+  if (!input || !feedback) return;
+  
+  const val = input.value.trim();
+  if (!val) {
+    feedback.style.display = 'none';
+    return;
+  }
+  
+  try {
+    const res = await fetch('/api/auth/validate-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: val })
+    });
+    const data = await res.json();
+    feedback.style.display = 'block';
+    if (!data.valid) {
+      feedback.className = data.suggestion ? 'email-feedback-suggestion' : 'email-feedback-error';
+      feedback.innerHTML = `⚠️ <span>${data.message || 'Invalid email address'}</span>`;
+    } else {
+      feedback.className = 'email-feedback-success';
+      feedback.innerHTML = `✓ <span>Verified valid email</span>`;
+    }
+  } catch (err) {
+    // fallback to client-side validation
+  }
 }
 
 function switchAuthTab(tab) {
   const loginPane = document.getElementById('login-form-pane');
   const registerPane = document.getElementById('register-form-pane');
   const forgotPane = document.getElementById('forgot-form-pane');
+  const otpPane = document.getElementById('otp-verify-pane');
+  const authTabs = document.querySelector('.auth-tabs');
   const tabLogin = document.getElementById('tab-btn-login');
   const tabRegister = document.getElementById('tab-btn-register');
 
-  loginPane.style.display = 'none';
-  registerPane.style.display = 'none';
+  if (loginPane) loginPane.style.display = 'none';
+  if (registerPane) registerPane.style.display = 'none';
   if (forgotPane) forgotPane.style.display = 'none';
+  if (otpPane) otpPane.style.display = 'none';
+  if (authTabs) authTabs.style.display = 'flex';
 
   if (tab === 'login') {
-    loginPane.style.display = 'block';
-    tabLogin.classList.add('active');
-    tabRegister.classList.remove('active');
+    if (loginPane) loginPane.style.display = 'block';
+    if (tabLogin) tabLogin.classList.add('active');
+    if (tabRegister) tabRegister.classList.remove('active');
   } else if (tab === 'register') {
-    registerPane.style.display = 'block';
-    tabRegister.classList.add('active');
-    tabLogin.classList.remove('active');
+    if (registerPane) registerPane.style.display = 'block';
+    if (tabRegister) tabRegister.classList.add('active');
+    if (tabLogin) tabLogin.classList.remove('active');
   } else if (tab === 'forgot') {
     if (forgotPane) forgotPane.style.display = 'block';
-    tabLogin.classList.remove('active');
-    tabRegister.classList.remove('active');
+    if (tabLogin) tabLogin.classList.remove('active');
+    if (tabRegister) tabRegister.classList.remove('active');
+  }
+}
+
+function showOtpVerificationPane(email, tempToken, purpose, demoOtp) {
+  otpVerificationState.email = email;
+  otpVerificationState.tempToken = tempToken || '';
+  otpVerificationState.purpose = purpose || 'login';
+
+  const loginPane = document.getElementById('login-form-pane');
+  const registerPane = document.getElementById('register-form-pane');
+  const forgotPane = document.getElementById('forgot-form-pane');
+  const otpPane = document.getElementById('otp-verify-pane');
+  const authTabs = document.querySelector('.auth-tabs');
+  const targetEmailEl = document.getElementById('otp-target-email');
+  const demoAlert = document.getElementById('otp-demo-alert');
+  const demoCodeEl = document.getElementById('otp-demo-code');
+  const errorEl = document.getElementById('otp-error-msg');
+
+  if (loginPane) loginPane.style.display = 'none';
+  if (registerPane) registerPane.style.display = 'none';
+  if (forgotPane) forgotPane.style.display = 'none';
+  if (authTabs) authTabs.style.display = 'none';
+  if (otpPane) otpPane.style.display = 'block';
+  if (errorEl) errorEl.style.display = 'none';
+
+  if (targetEmailEl) targetEmailEl.textContent = email;
+
+  if (demoOtp && demoAlert && demoCodeEl) {
+    demoCodeEl.textContent = demoOtp;
+    demoAlert.style.display = 'block';
+  } else if (demoAlert) {
+    demoAlert.style.display = 'none';
+  }
+
+  // Clear inputs
+  const inputs = document.querySelectorAll('.otp-digit-input');
+  inputs.forEach(inp => {
+    inp.value = '';
+    inp.classList.remove('filled');
+  });
+  const hiddenInput = document.getElementById('otp-code-combined');
+  if (hiddenInput) hiddenInput.value = '';
+
+  if (inputs.length > 0) {
+    inputs[0].focus();
+  }
+
+  startOtpTimer();
+}
+
+function startOtpTimer() {
+  if (otpVerificationState.timerInterval) {
+    clearInterval(otpVerificationState.timerInterval);
+  }
+  otpVerificationState.countdown = 30;
+  const timerText = document.getElementById('otp-timer-text');
+  const countdownEl = document.getElementById('otp-countdown');
+  const resendBtn = document.getElementById('btn-resend-otp');
+
+  if (resendBtn) resendBtn.disabled = true;
+  if (timerText) timerText.style.display = 'inline';
+  if (countdownEl) countdownEl.textContent = `${otpVerificationState.countdown}s`;
+
+  otpVerificationState.timerInterval = setInterval(() => {
+    otpVerificationState.countdown--;
+    if (countdownEl) countdownEl.textContent = `${otpVerificationState.countdown}s`;
+    if (otpVerificationState.countdown <= 0) {
+      clearInterval(otpVerificationState.timerInterval);
+      otpVerificationState.timerInterval = null;
+      if (resendBtn) resendBtn.disabled = false;
+      if (timerText) timerText.style.display = 'none';
+    }
+  }, 1000);
+}
+
+function updateCombinedOtpValue() {
+  const inputs = document.querySelectorAll('.otp-digit-input');
+  let combined = '';
+  inputs.forEach(inp => combined += inp.value);
+  const hiddenInput = document.getElementById('otp-code-combined');
+  if (hiddenInput) hiddenInput.value = combined;
+  return combined;
+}
+
+function setupOtpInputHandlers() {
+  const inputs = document.querySelectorAll('.otp-digit-input');
+  inputs.forEach((input, index) => {
+    input.addEventListener('input', (e) => {
+      const val = e.target.value.replace(/[^0-9]/g, '');
+      e.target.value = val ? val[val.length - 1] : '';
+      if (e.target.value) {
+        e.target.classList.add('filled');
+        if (index < inputs.length - 1) {
+          inputs[index + 1].focus();
+        }
+      } else {
+        e.target.classList.remove('filled');
+      }
+      updateCombinedOtpValue();
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && !input.value && index > 0) {
+        inputs[index - 1].focus();
+      }
+    });
+
+    input.addEventListener('paste', (e) => {
+      e.preventDefault();
+      const pasteData = (e.clipboardData || window.clipboardData).getData('text').trim();
+      const digits = pasteData.replace(/[^0-9]/g, '').slice(0, 6);
+      if (digits) {
+        for (let i = 0; i < inputs.length; i++) {
+          inputs[i].value = digits[i] || '';
+          if (inputs[i].value) inputs[i].classList.add('filled');
+          else inputs[i].classList.remove('filled');
+        }
+        updateCombinedOtpValue();
+        const focusIdx = Math.min(digits.length, inputs.length - 1);
+        inputs[focusIdx].focus();
+      }
+    });
+  });
+}
+
+async function handleOtpVerificationSubmit(e) {
+  e.preventDefault();
+  const code = updateCombinedOtpValue();
+  const errorEl = document.getElementById('otp-error-msg');
+  const btn = document.getElementById('btn-otp-verify-submit');
+
+  if (errorEl) errorEl.style.display = 'none';
+
+  if (!code || code.length !== 6) {
+    if (errorEl) {
+      errorEl.textContent = 'Please enter all 6 digits of your verification code.';
+      errorEl.style.display = 'block';
+    }
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Verifying...';
+
+  try {
+    const res = await fetch('/api/auth/verify-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: otpVerificationState.email,
+        otp: code,
+        temp_token: otpVerificationState.tempToken
+      })
+    });
+    const data = await res.json();
+    if (data.success && data.token) {
+      state.token = data.token;
+      state.user = data.user;
+      localStorage.setItem('rr_token', data.token);
+      renderUserNav();
+      closeAuthModal();
+      showToast(data.message || `Welcome to ${state.settings.store_name}! 🌿`);
+
+      if (state.checkoutPending) {
+        state.checkoutPending = false;
+        openCheckoutModal();
+      }
+    } else {
+      if (errorEl) {
+        errorEl.textContent = data.error || 'Invalid verification code. Please check and try again.';
+        errorEl.style.display = 'block';
+      }
+    }
+  } catch (err) {
+    if (errorEl) {
+      errorEl.textContent = 'Verification connection failed. Please try again.';
+      errorEl.style.display = 'block';
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Verify & Continue';
+  }
+}
+
+async function handleResendOtp() {
+  const btn = document.getElementById('btn-resend-otp');
+  const errorEl = document.getElementById('otp-error-msg');
+  const demoAlert = document.getElementById('otp-demo-alert');
+  const demoCodeEl = document.getElementById('otp-demo-code');
+
+  if (!otpVerificationState.email) return;
+
+  btn.disabled = true;
+  btn.textContent = 'Sending...';
+
+  try {
+    const res = await fetch('/api/auth/resend-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: otpVerificationState.email })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('A new 6-digit verification code has been dispatched! 📨');
+      if (data.demo_otp && demoAlert && demoCodeEl) {
+        demoCodeEl.textContent = data.demo_otp;
+        demoAlert.style.display = 'block';
+      }
+      startOtpTimer();
+    } else {
+      if (errorEl) {
+        errorEl.textContent = data.error || 'Failed to resend verification code.';
+        errorEl.style.display = 'block';
+      }
+      btn.disabled = false;
+      btn.textContent = '↻ Resend Code';
+    }
+  } catch (err) {
+    if (errorEl) {
+      errorEl.textContent = 'Failed to connect. Please try again.';
+      errorEl.style.display = 'block';
+    }
+    btn.disabled = false;
+    btn.textContent = '↻ Resend Code';
   }
 }
 
@@ -911,17 +1255,22 @@ async function handleLoginSubmit(e) {
       body: JSON.stringify({ email, password })
     });
     const data = await res.json();
-    if (data.success && data.token) {
-      state.token = data.token;
-      state.user = data.user;
-      localStorage.setItem('rr_token', data.token);
-      renderUserNav();
-      closeAuthModal();
-      showToast(`Welcome back, ${data.user.name}! 🌿`);
+    if (data.success) {
+      if (data.requires_otp) {
+        showOtpVerificationPane(data.email, data.temp_token, 'login', data.demo_otp);
+        return;
+      } else if (data.token) {
+        state.token = data.token;
+        state.user = data.user;
+        localStorage.setItem('rr_token', data.token);
+        renderUserNav();
+        closeAuthModal();
+        showToast(`Welcome back, ${data.user.name}! 🌿`);
 
-      if (state.checkoutPending) {
-        state.checkoutPending = false;
-        openCheckoutModal();
+        if (state.checkoutPending) {
+          state.checkoutPending = false;
+          openCheckoutModal();
+        }
       }
     } else {
       errorEl.textContent = data.error || 'Invalid email or password';
@@ -963,17 +1312,22 @@ async function handleRegisterSubmit(e) {
       })
     });
     const data = await res.json();
-    if (data.success && data.token) {
-      state.token = data.token;
-      state.user = data.user;
-      localStorage.setItem('rr_token', data.token);
-      renderUserNav();
-      closeAuthModal();
-      showToast(`Account created! Welcome to ${state.settings.store_name} 🍃`);
+    if (data.success) {
+      if (data.requires_otp) {
+        showOtpVerificationPane(data.email, data.temp_token, 'register', data.demo_otp);
+        return;
+      } else if (data.token) {
+        state.token = data.token;
+        state.user = data.user;
+        localStorage.setItem('rr_token', data.token);
+        renderUserNav();
+        closeAuthModal();
+        showToast(`Account created! Welcome to ${state.settings.store_name} 🍃`);
 
-      if (state.checkoutPending) {
-        state.checkoutPending = false;
-        openCheckoutModal();
+        if (state.checkoutPending) {
+          state.checkoutPending = false;
+          openCheckoutModal();
+        }
       }
     } else {
       errorEl.textContent = data.error || 'Registration failed';
@@ -1393,6 +1747,9 @@ function closePolicyModal() {
 // ==========================================================================
 
 function setupEventListeners() {
+  // Setup OTP inputs
+  setupOtpInputHandlers();
+
   // Search input with debounce
   const searchInput = document.getElementById('catalog-search-input');
   if (searchInput) {

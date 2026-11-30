@@ -90,6 +90,21 @@ def init_db():
     )
     ''')
 
+    # Email OTPs table
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS email_otps (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        email TEXT NOT NULL,
+        user_id INTEGER,
+        otp_code TEXT NOT NULL,
+        temp_token TEXT,
+        purpose TEXT DEFAULT 'login',
+        used INTEGER DEFAULT 0,
+        expires_at TIMESTAMP NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+    ''')
+
     # Categories table
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS categories (
@@ -215,6 +230,11 @@ def init_db():
 
     try:
         cursor.execute("ALTER TABLE users ADD COLUMN postal_code TEXT")
+    except sqlite3.OperationalError:
+        pass
+
+    try:
+        cursor.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0")
     except sqlite3.OperationalError:
         pass
 

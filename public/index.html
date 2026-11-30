@@ -504,14 +504,15 @@
       <!-- Login Form Pane -->
       <div id="login-form-pane">
         <div class="auth-header">
-          <h3>Welcome to Prinatura</h3>
+          <h3>Welcome to Aayusukham</h3>
           <p>Sign in to view your orders, live dispatch updates, and saved delivery addresses.</p>
         </div>
         <div id="login-error-msg" style="display: none; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 10px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 14px;"></div>
         <form onsubmit="handleLoginSubmit(event)">
           <div class="form-group">
             <label for="login-email">Email Address</label>
-            <input type="email" id="login-email" placeholder="you@domain.com" required />
+            <input type="email" id="login-email" placeholder="you@domain.com" required oninput="handleEmailInputValidation('login-email', 'login-email-feedback')" onblur="handleEmailBlurValidation('login-email', 'login-email-feedback')" />
+            <div id="login-email-feedback" style="display: none; font-size: 0.78rem; margin-top: 4px;"></div>
           </div>
           <div class="form-group">
             <div style="display: flex; justify-content: space-between;">
@@ -523,7 +524,7 @@
           <button type="submit" id="btn-login-submit" class="btn-submit-auth">Sign In</button>
         </form>
         <div style="text-align: center; margin-top: 18px; font-size: 0.88rem; color: var(--text-muted);">
-          New to Prinatura? <a href="javascript:void(0)" onclick="switchAuthTab('register')" style="color: var(--primary); font-weight: 700;">Create an account</a>
+          New to Aayusukham? <a href="javascript:void(0)" onclick="switchAuthTab('register')" style="color: var(--primary); font-weight: 700;">Create an account</a>
         </div>
       </div>
 
@@ -541,7 +542,8 @@
           </div>
           <div class="form-group">
             <label for="reg-email">Email Address *</label>
-            <input type="email" id="reg-email" placeholder="priya@example.com" required />
+            <input type="email" id="reg-email" placeholder="priya@example.com" required oninput="handleEmailInputValidation('reg-email', 'reg-email-feedback')" onblur="handleEmailBlurValidation('reg-email', 'reg-email-feedback')" />
+            <div id="reg-email-feedback" style="display: none; font-size: 0.78rem; margin-top: 4px;"></div>
           </div>
           <div class="form-group">
             <label for="reg-phone">Contact / Mobile Number *</label>
@@ -574,6 +576,59 @@
         </form>
         <div style="text-align: center; margin-top: 18px; font-size: 0.88rem; color: var(--text-muted);">
           Already have an account? <a href="javascript:void(0)" onclick="switchAuthTab('login')" style="color: var(--primary); font-weight: 700;">Sign in</a>
+        </div>
+      </div>
+
+      <!-- OTP Verification Pane -->
+      <div id="otp-verify-pane" style="display: none;">
+        <div class="auth-header">
+          <div style="font-size: 2.2rem; margin-bottom: 8px;">🔐</div>
+          <h3>Verify Your Email</h3>
+          <p style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.5;">
+            Enter the 6-digit verification code sent to <br />
+            <strong id="otp-target-email" style="color: var(--forest-deep);">user@example.com</strong>
+          </p>
+        </div>
+
+        <!-- Real-time Demo Helper Notice -->
+        <div id="otp-demo-alert" style="display: none; background: #f0fdf4; border: 1.5px solid #86efac; color: #166534; padding: 12px 14px; border-radius: 8px; font-size: 0.85rem; margin-bottom: 16px; text-align: center;">
+          <span>Verification Code: <strong id="otp-demo-code" style="letter-spacing: 3px; font-size: 1.15rem; color: #14532d; font-family: monospace;">------</strong></span>
+        </div>
+
+        <div id="otp-error-msg" style="display: none; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 10px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 14px;"></div>
+
+        <form onsubmit="handleOtpVerificationSubmit(event)">
+          <div class="form-group" style="text-align: center;">
+            <label style="display: block; margin-bottom: 8px; font-weight: 700; color: var(--forest-deep);">
+              Enter 6-Digit Code
+            </label>
+            <div class="otp-inputs-row" style="display: flex; gap: 8px; justify-content: center; margin-bottom: 14px;">
+              <input type="text" class="otp-digit-input" maxlength="1" data-index="0" inputmode="numeric" autocomplete="one-time-code" />
+              <input type="text" class="otp-digit-input" maxlength="1" data-index="1" inputmode="numeric" />
+              <input type="text" class="otp-digit-input" maxlength="1" data-index="2" inputmode="numeric" />
+              <input type="text" class="otp-digit-input" maxlength="1" data-index="3" inputmode="numeric" />
+              <input type="text" class="otp-digit-input" maxlength="1" data-index="4" inputmode="numeric" />
+              <input type="text" class="otp-digit-input" maxlength="1" data-index="5" inputmode="numeric" />
+            </div>
+            <input type="hidden" id="otp-code-combined" />
+          </div>
+
+          <button type="submit" id="btn-otp-verify-submit" class="btn-submit-auth">
+            Verify & Continue
+          </button>
+        </form>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border-light); font-size: 0.85rem;">
+          <button type="button" id="btn-resend-otp" onclick="handleResendOtp()" class="header-btn header-btn-ghost" style="padding: 6px 12px; font-size: 0.82rem; font-weight: 700; color: var(--primary);">
+            ↻ Resend Code
+          </button>
+          <span id="otp-timer-text" style="color: var(--text-muted); font-size: 0.8rem;">
+            Resend in <strong id="otp-countdown">30s</strong>
+          </span>
+        </div>
+
+        <div style="text-align: center; margin-top: 18px; font-size: 0.88rem; color: var(--text-muted);">
+          <a href="javascript:void(0)" onclick="switchAuthTab('login')" style="color: var(--primary); font-weight: 700;">← Use a different email</a>
         </div>
       </div>
 
