@@ -1,4 +1,4 @@
-# 🌿 Prinatura — Pure.Natural.Organic | Premium Herbal Powders E-Commerce
+# 🌿 AAYUSUKHAM — Pure.Natural.Organic | Premium Herbal Powders E-Commerce
 
 A responsive, full-stack e-commerce platform crafted for **Prinatura** — an Indian organic wellness and single-herb botanicals dispensary based in Jabalpur, Madhya Pradesh (selling pure powders such as **Moringa, Neem, Ashwagandha, Amla, and Tulsi** in ₹ INR).
 
