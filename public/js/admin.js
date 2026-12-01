@@ -1010,6 +1010,83 @@ function renderSettingsForm() {
   setVal('settings-returns-policy', s.returns_policy);
   setVal('settings-privacy-policy', s.privacy_policy);
   setVal('settings-terms-policy', s.terms_policy);
+
+  // Footer Herbal Collection Section
+  setVal('settings-footer-herbal-title', s.footer_herbal_title || 'Herbal Collection');
+  const herbalContainer = document.getElementById('footer-herbal-items-container');
+  if (herbalContainer) {
+    herbalContainer.innerHTML = '';
+    let items = [];
+    if (s.footer_herbal_links) {
+      try {
+        items = typeof s.footer_herbal_links === 'string' ? JSON.parse(s.footer_herbal_links) : s.footer_herbal_links;
+      } catch (e) {
+        items = [];
+      }
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      items = [
+        { label: 'Organic Moringa Leaf Powder', url: '#catalog' },
+        { label: 'Wild Awla (Amla) Powder', url: '#catalog' },
+        { label: 'Pure Single-Origin Turmeric Powder', url: '#catalog' }
+      ];
+    }
+    items.forEach(item => {
+      addFooterHerbalItemRow(item.label || item.name || '', item.url || '#catalog');
+    });
+  }
+}
+
+function addFooterHerbalItemRow(label = '', url = '#catalog') {
+  const container = document.getElementById('footer-herbal-items-container');
+  if (!container) return;
+
+  const row = document.createElement('div');
+  row.className = 'footer-herbal-row';
+  row.style.cssText = 'display: flex; gap: 10px; align-items: center; background: #fafaf9; border: 1.5px solid var(--border-light); padding: 8px 12px; border-radius: 6px;';
+  
+  row.innerHTML = `
+    <span style="color: var(--primary); font-size: 1.1rem; user-select: none;">🌿</span>
+    <input type="text" class="footer-herbal-label-input" placeholder="Display Label (e.g. Organic Moringa Leaf)" value="${escapeHtml(label)}" style="flex: 2; padding: 8px 10px; font-size: 0.88rem; border: 1px solid var(--border-light); border-radius: 4px;" required />
+    <input type="text" class="footer-herbal-url-input" placeholder="URL / Anchor (e.g. #catalog)" value="${escapeHtml(url)}" style="flex: 1.5; padding: 8px 10px; font-size: 0.88rem; border: 1px solid var(--border-light); border-radius: 4px;" />
+    <button type="button" onclick="this.closest('.footer-herbal-row').remove()" title="Delete this link" style="background: transparent; border: none; color: #dc2626; font-size: 1.1rem; cursor: pointer; padding: 4px 6px; border-radius: 4px;">
+      🗑️
+    </button>
+  `;
+  container.appendChild(row);
+}
+
+function autoPopulateFooterHerbalLinks() {
+  const container = document.getElementById('footer-herbal-items-container');
+  if (!container) return;
+
+  container.innerHTML = '';
+  const products = (adminState && adminState.products && adminState.products.length > 0)
+    ? adminState.products
+    : [
+        { name: 'Organic Moringa Leaf Powder' },
+        { name: 'Wild Awla (Amla) Powder' },
+        { name: 'Pure Single-Origin Turmeric Powder' }
+      ];
+
+  products.forEach(p => {
+    addFooterHerbalItemRow(p.name, '#catalog');
+  });
+
+  showToast('Populated footer herbal collection links from active catalog! 🌿');
+}
+
+function getFooterHerbalItemsData() {
+  const rows = document.querySelectorAll('.footer-herbal-row');
+  const items = [];
+  rows.forEach(r => {
+    const label = (r.querySelector('.footer-herbal-label-input')?.value || '').trim();
+    const url = (r.querySelector('.footer-herbal-url-input')?.value || '').trim() || '#catalog';
+    if (label) {
+      items.push({ label, url, category: 'Herbal Powders' });
+    }
+  });
+  return items;
 }
 
 async function handleSettingsSubmit(e) {
@@ -1040,7 +1117,9 @@ async function handleSettingsSubmit(e) {
     shipping_policy: getVal('settings-shipping-policy'),
     returns_policy: getVal('settings-returns-policy'),
     privacy_policy: getVal('settings-privacy-policy'),
-    terms_policy: getVal('settings-terms-policy')
+    terms_policy: getVal('settings-terms-policy'),
+    footer_herbal_title: getVal('settings-footer-herbal-title') || 'Herbal Collection',
+    footer_herbal_links: JSON.stringify(getFooterHerbalItemsData())
   };
 
   try {

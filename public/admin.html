@@ -769,6 +769,41 @@
                 </div>
               </div>
 
+              <!-- Card 5: Footer "Herbal Collection" Section Editor -->
+              <div class="admin-settings-card">
+                <h4>🌿 Footer "Herbal Collection" Section Editor</h4>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 16px;">
+                  Configure the column title and herbal product/category links that appear in the customer storefront footer.
+                </p>
+
+                <div class="form-group" style="margin-bottom: 18px;">
+                  <label for="settings-footer-herbal-title">Section Heading Title *</label>
+                  <input type="text" id="settings-footer-herbal-title" placeholder="Herbal Collection" value="Herbal Collection" required />
+                  <span style="font-size: 0.75rem; color: var(--text-muted);">This title is displayed as the header of the footer column (e.g. Herbal Collection, Botanical Powders).</span>
+                </div>
+
+                <div class="form-group">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+                    <label style="margin-bottom: 0; font-weight: 700;">Herbal Collection Links & Items</label>
+                    <div style="display: flex; gap: 8px;">
+                      <button type="button" class="header-btn header-btn-ghost" onclick="autoPopulateFooterHerbalLinks()" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 700; color: var(--primary); border: 1px solid var(--border-light);">
+                        ⚡ Fill from Active Products
+                      </button>
+                      <button type="button" class="header-btn header-btn-ghost" onclick="addFooterHerbalItemRow()" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 700; background: #e8f5e9; color: #1e4d2b; border: 1px solid #c8e6c9;">
+                        + Add Item Link
+                      </button>
+                    </div>
+                  </div>
+
+                  <div id="footer-herbal-items-container" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px;">
+                    <!-- Dynamically populated rows in admin.js -->
+                  </div>
+                  <span style="font-size: 0.75rem; color: var(--text-muted);">
+                    Specify the display name (e.g., "Organic Moringa Leaf") and URL or anchor (e.g., "#catalog" or full link).
+                  </span>
+                </div>
+              </div>
+
               <button type="submit" id="btn-save-settings" class="btn-primary" style="padding: 14px 32px; font-size: 1rem; width: 100%; margin-bottom: 28px;">
                 Save All Store Settings
               </button>

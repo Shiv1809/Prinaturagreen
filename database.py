@@ -278,10 +278,16 @@ def init_db():
         "social_facebook": "https://facebook.com/prinatura",
         "hero_product_id": "1",
         "logo_url": "/images/logo.png",
-        "admin_name": "Prateek Mishra"
+        "admin_name": "Prateek Mishra",
+        "footer_herbal_title": "Herbal Collection",
+        "footer_herbal_links": json.dumps([
+            {"label": "Organic Moringa Leaf Powder", "url": "#catalog", "category": "Herbal Powders"},
+            {"label": "Wild Awla (Amla) Powder", "url": "#catalog", "category": "Herbal Powders"},
+            {"label": "Pure Single-Origin Turmeric Powder", "url": "#catalog", "category": "Herbal Powders"}
+        ])
     }
     for k, v in default_settings.items():
-        cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (k, v))
+        cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
 
     # Seed Default Admin if not exists
     cursor.execute("SELECT id FROM users WHERE email = ?", ("admin@pinaturagreen.com",))

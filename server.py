@@ -94,6 +94,10 @@ def validate_email_address(email: str) -> tuple[bool, str]:
         return False, f"Domain typo detected: did you mean @{common_typos[domain]}?"
 
     # 4. Optional DNS / socket check
+    trusted_domains = {'pinaturagreen.com', 'prinatura.com', 'localhost', 'prinaturagreen.in'}
+    if domain in trusted_domains:
+        return True, "Valid email"
+
     try:
         import socket
         socket.setdefaulttimeout(1.5)
@@ -580,14 +584,18 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
             if not email or not password:
                 return self.send_error_json("Email and password are required")
 
-            is_valid, err_msg = validate_email_address(email)
-            if not is_valid:
-                return self.send_error_json(err_msg)
-
             conn = get_db()
             cursor = conn.cursor()
             cursor.execute("SELECT * FROM users WHERE email = ?", (email,))
             user = cursor.fetchone()
+
+            if not user:
+                is_valid, err_msg = validate_email_address(email)
+                if not is_valid:
+                    conn.close()
+                    return self.send_error_json(err_msg)
+                conn.close()
+                return self.send_error_json("Invalid email or password", 401)
 
             if not user or not verify_password(password, user["password_hash"], user["salt"]):
                 conn.close()
@@ -1246,7 +1254,8 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
                 "address", "currency_symbol", "free_shipping_threshold", "standard_shipping_fee",
                 "announcement_bar", "brand_story", "quality_promise", "shipping_policy",
                 "returns_policy", "privacy_policy", "terms_policy", "social_instagram", "social_facebook",
-                "hero_product_id", "logo_url", "admin_name", "contact_person"
+                "hero_product_id", "logo_url", "admin_name", "contact_person",
+                "footer_herbal_title", "footer_herbal_links"
             ]:
                 if key in body:
                     cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, str(body[key]).strip()))

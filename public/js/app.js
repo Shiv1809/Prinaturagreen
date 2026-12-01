@@ -200,6 +200,33 @@ function applySettingsToUI() {
     a.href = `https://api.whatsapp.com/send?phone=${cleanWa}&text=${encodeURIComponent(`Hi ${s.store_name}! I have a question about your natural herbal powders.`)}`;
   });
 
+  // Footer Herbal Collection Section
+  const herbalHeadingEl = document.getElementById('footer-herbal-heading');
+  if (herbalHeadingEl && s.footer_herbal_title) {
+    herbalHeadingEl.textContent = s.footer_herbal_title;
+  }
+
+  const herbalListEl = document.getElementById('footer-herbal-list');
+  if (herbalListEl) {
+    let items = [];
+    if (s.footer_herbal_links) {
+      try {
+        items = typeof s.footer_herbal_links === 'string' ? JSON.parse(s.footer_herbal_links) : s.footer_herbal_links;
+      } catch (e) {
+        items = [];
+      }
+    }
+    if (Array.isArray(items) && items.length > 0) {
+      herbalListEl.innerHTML = items.map(item => {
+        const url = item.url || '#catalog';
+        const label = item.label || item.name || '';
+        const isHash = url.startsWith('#');
+        const onclickAttr = isHash ? `onclick="filterCategory('All')"` : '';
+        return `<li><a href="${escapeHtml(url)}" ${onclickAttr}>${escapeHtml(label)}</a></li>`;
+      }).join('');
+    }
+  }
+
   renderHeroProduct();
 }
 
