@@ -1,0 +1,36 @@
+Options -Indexes
+RewriteEngine On
+
+# Preserve Authorization header for PHP (Bearer token authentication)
+SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Protect internal database, Python source, config, and git files from direct web access
+RewriteRule ^(\.git|__pycache__)(/|$) - [F,L]
+<FilesMatch "\.(db|sqlite|sqlite3|py|bat|md|env|example)$">
+  Require all denied
+</FilesMatch>
+
+# Route all API requests to api.php
+RewriteRule ^api(/.*)?$ api.php [QSA,L]
+
+# Route root "/" to public/index.html
+RewriteRule ^$ public/index.html [L]
+
+# Route "/admin" or "/admin/" to public/admin.html
+RewriteRule ^admin/?$ public/admin.html [L]
+
+# Route static assets from public/
+RewriteRule ^(css|js|images)/(.*)$ public/$1/$2 [L]
+
+# Serve existing files inside public/ if requested directly (e.g. favicon, robots.txt)
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{DOCUMENT_ROOT}/public/$1 -f
+RewriteRule ^(.*)$ public/$1 [L]
+
+# Fallback to storefront index.html
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ public/index.html [L]
