@@ -287,6 +287,50 @@
       padding-bottom: 8px;
       border-bottom: 1px solid var(--border-light);
     }
+
+    @media (max-width: 820px) {
+      .admin-layout {
+        flex-direction: column;
+      }
+      .admin-sidebar {
+        width: 100%;
+        padding: 14px 16px;
+        border-right: none;
+        border-bottom: 1px solid rgba(217, 119, 6, 0.25);
+      }
+      .admin-nav-list, .admin-sidebar nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .admin-nav-item {
+        padding: 8px 12px;
+        font-size: 0.85rem;
+      }
+      .admin-main {
+        padding: 18px 14px;
+        max-width: 100%;
+        overflow-x: hidden;
+      }
+      .admin-topbar {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .admin-settings-card {
+        padding: 18px 14px;
+      }
+      .admin-settings-card [style*="grid-template-columns"] {
+        grid-template-columns: 1fr !important;
+      }
+      .admin-table-card, .table-responsive {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .footer-herbal-row {
+        flex-wrap: wrap;
+      }
+    }
   </style>
 </head>
 <body class="admin-body">
@@ -299,7 +343,7 @@
       <div style="text-align: center; margin-bottom: 26px;">
         <img src="/images/logo.png" alt="Aayusukham Logo" class="site-logo-img" style="max-height: 52px; width: auto; max-width: 230px; object-fit: contain; margin: 0 auto 16px auto; display: block;" />
         <h2 style="font-size: 1.5rem; font-weight: 800; color: var(--forest-deep); margin-bottom: 2px;">Operations Portal</h2>
-        <div style="font-size: 0.8rem; font-weight: 700; color: var(--accent-gold); letter-spacing: 0.5px;">Pure.Natural.Organic</div>
+        <div style="font-size: 0.8rem; font-weight: 700; color: var(--accent-gold); letter-spacing: 0.5px;">Pure. Natural.</div>
         <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">Protected admin sign-in & live order dispatch</p>
       </div>
 
@@ -634,7 +678,7 @@
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
                   <div class="form-group">
                     <label for="settings-email">Support Email Address</label>
-                    <input type="email" id="settings-email" placeholder="prinaturagreen@gmail.com" />
+                    <input type="email" id="settings-email" placeholder="support.prinaturagreen@gmail.com" />
                   </div>
                   <div class="form-group">
                     <label for="settings-phone">Customer Care Phone</label>
@@ -664,8 +708,9 @@
                 </div>
 
                 <div class="form-group">
-                  <label for="settings-tagline">Tagline</label>
-                  <input type="text" id="settings-tagline" value="Pure.Natural.Organic" />
+                  <label for="settings-tagline">Big Front Tagline (Homepage Hero)</label>
+                  <input type="text" id="settings-tagline" value="Pure. Natural." placeholder="Pure. Natural." />
+                  <span style="font-size: 0.75rem; color: var(--text-muted);">Displayed prominently on the storefront hero banner.</span>
                 </div>
 
                 <!-- Option to change Brand Logo -->

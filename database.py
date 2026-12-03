@@ -256,10 +256,10 @@ def init_db():
     # Seed Default Settings with "Prinatura" identity
     default_settings = {
         "store_name": "Prinatura",
-        "tagline": "Pure.Natural.Organic",
+        "tagline": "Pure. Natural.",
         "contact_person": "Prateek Mishra",
         "whatsapp_number": "919424704981",
-        "support_email": "prinaturagreen@gmail.com",
+        "support_email": "support.prinaturagreen@gmail.com",
         "support_phone": "+91 94247 04981",
         "address": "Plot no.851, scheme 41 near prince viraj hotel Jabalpur Madhya Pradesh",
         "currency_symbol": "₹",
@@ -267,7 +267,7 @@ def init_db():
         "free_shipping_threshold": "499",
         "standard_shipping_fee": "49",
         "admin_email": "admin@pinaturagreen.com",
-        "announcement_bar": "🌿 Prinatura — Pure.Natural.Organic • Direct from Jabalpur, M.P. • Free Delivery Above ₹499",
+        "announcement_bar": "🌿 Prinatura — Pure. Natural. • Direct from Jabalpur, M.P. • Free Delivery Above ₹499",
         "brand_story": "Prinatura was founded to celebrate India's ancient botanical legacy with modern purity. We work directly with smallholder farmers across regenerative agro-forests in Karnataka, Kerala, and Madhya Pradesh. Herbs are shade-dried and gently pulverized to preserve volatile phytochemicals. We believe in complete transparency: zero fillers, zero maltodextrin, and independent batch testing for heavy metals.",
         "quality_promise": "100% Pure Whole Plant • Third-Party Heavy Metal Screened • No Preservatives or Additives • Non-Irradiated",
         "shipping_policy": "All orders are dispatched within 24 hours of WhatsApp order confirmation. Deliveries across major Indian metros take 2-3 business days; tier-2/3 cities take 4-5 business days. We use plastic-free, recyclable paper packaging with moisture-barrier liners.",
@@ -313,13 +313,13 @@ def init_db():
             279.0,
             349.0,
             150,
-            "/images/products/moringa-powder.jpg",
+            "/images/products/moringa-powder-200g.jpg",
             "Shade-dried, stone-ground Moringa oleifera leaf powder harvested from organic regenerative farms. A natural source of essential nutrients, plant protein, iron, and potent antioxidants to support your daily wellness.",
             "100% Pure Organic Moringa Leaf Powder (Moringa oleifera). No added starch, sugar, fillers, or preservatives.",
             "Shade-dried below 40°C • FSSAI Certified • Lab Screened for Heavy Metals & Microbials",
             json.dumps([
-                {"size": "200 g", "price": 279.0, "mrp": 349.0, "discount": "20%", "stock": 100},
-                {"size": "400 g", "price": 449.0, "mrp": 549.0, "discount": "18%", "stock": 50}
+                {"size": "200 g", "price": 279.0, "mrp": 349.0, "discount": "20%", "stock": 100, "image_url": "/images/products/moringa-powder-200g.jpg"},
+                {"size": "400 g", "price": 449.0, "mrp": 549.0, "discount": "18%", "stock": 50, "image_url": "/images/products/moringa-powder.jpg"}
             ]),
             "BESTSELLER",
             4.96,
@@ -333,13 +333,13 @@ def init_db():
             279.0,
             349.0,
             120,
-            "/images/products/amla-powder.jpg",
+            "/images/products/amla-powder-200g.jpg",
             "Sun-dried, deseeded Indian gooseberries (Awla / Amla), micro-pulverized for optimal absorption. Celebrated in Ayurveda as a premier Rasayana and natural whole-food source of Vitamin C and heat-stable tannins.",
             "100% Pure Deseeded Indian Gooseberry Pulp Powder (Awla / Phyllanthus emblica). Zero synthetic additives.",
             "Deseeded pulp only • Rich in Vitamin C • 100% Whole Plant • Heavy Metal Tested",
             json.dumps([
-                {"size": "200 g", "price": 279.0, "mrp": 349.0, "discount": "20%", "stock": 80},
-                {"size": "400 g", "price": 479.0, "mrp": 599.0, "discount": "20%", "stock": 40}
+                {"size": "200 g", "price": 279.0, "mrp": 349.0, "discount": "20%", "stock": 80, "image_url": "/images/products/amla-powder-200g.jpg"},
+                {"size": "400 g", "price": 479.0, "mrp": 599.0, "discount": "20%", "stock": 40, "image_url": "/images/products/amla-powder.jpg"}
             ]),
             "IMMUNITY",
             4.94,
@@ -353,13 +353,13 @@ def init_db():
             249.0,
             299.0,
             130,
-            "/images/products/turmeric-powder.jpg",
+            "/images/products/turmeric-powder-200g.jpg",
             "जीवनस्य सौन्दर्यम् — Pure golden single-origin turmeric rhizome powder naturally rich in bio-active curcumin. Stone-ground slowly to retain essential volatile oils and therapeutic plant integrity.",
             "100% Pure Turmeric Rhizome Powder (Curcuma longa). Free from artificial coloring, lead chromate, or polishing agents.",
             "High Natural Curcumin • Zero Chemical Polishing • Batch Purity Tested",
             json.dumps([
-                {"size": "200 g", "price": 249.0, "mrp": 299.0, "discount": "17%", "stock": 90},
-                {"size": "400 g", "price": 399.0, "mrp": 499.0, "discount": "20%", "stock": 40}
+                {"size": "200 g", "price": 249.0, "mrp": 299.0, "discount": "17%", "stock": 90, "image_url": "/images/products/turmeric-powder-200g.jpg"},
+                {"size": "400 g", "price": 399.0, "mrp": 499.0, "discount": "20%", "stock": 40, "image_url": "/images/products/turmeric-powder.jpg"}
             ]),
             "GOLDEN HERB",
             4.98,

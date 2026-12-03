@@ -161,6 +161,12 @@ function applySettingsToUI() {
   // Store name
   document.querySelectorAll('.store-name-text').forEach(el => el.textContent = s.store_name);
 
+  // Big Front Hero Tagline
+  const heroTaglineEl = document.getElementById('hero-tagline-text');
+  if (heroTaglineEl && s.tagline) {
+    heroTaglineEl.textContent = s.tagline;
+  }
+
   // Announcement bar
   const annEl = document.getElementById('announcement-bar-text');
   if (annEl && s.announcement_bar) {
@@ -182,6 +188,10 @@ function applySettingsToUI() {
   // Contact details in footer
   const emailEl = document.getElementById('footer-contact-email');
   if (emailEl) emailEl.textContent = s.support_email;
+  const emailCareBtn = document.getElementById('footer-email-care-btn');
+  if (emailCareBtn && s.support_email) {
+    emailCareBtn.href = `mailto:${s.support_email}`;
+  }
   const phoneEl = document.getElementById('footer-contact-phone');
   if (phoneEl) phoneEl.textContent = s.support_phone;
   const addrEl = document.getElementById('footer-contact-address');
@@ -283,10 +293,12 @@ function renderProducts() {
       `;
     }
 
+    const displayImg = currentVariant.image_url || p.image_url;
+
     return `
       <div class="product-card" data-id="${p.id}">
         <div class="product-image-box">
-          <img src="${p.image_url}" alt="${escapeHtml(p.name)}" loading="lazy" />
+          <img id="card-img-${p.id}" src="${displayImg}" alt="${escapeHtml(p.name)}" loading="lazy" />
           ${p.badge ? `<span class="product-badge-pill">${escapeHtml(p.badge)}</span>` : ''}
           <button class="quick-view-btn" onclick="openProductModal(${p.id})">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -360,6 +372,12 @@ function selectProductVariant(productId, size, event) {
         discEl.style.display = 'none';
       }
     }
+    // Update product image to match selected weight packaging
+    const imgEl = document.getElementById(`card-img-${productId}`);
+    if (imgEl && (found.image_url || prod.image_url)) {
+      imgEl.src = found.image_url || prod.image_url;
+    }
+
     // Update active pill styling
     const card = document.querySelector(`.product-card[data-id="${productId}"]`);
     if (card) {
@@ -400,8 +418,10 @@ function renderHeroProduct() {
   const btnAdd = document.getElementById('hero-card-btn-add');
   const btnView = document.getElementById('hero-card-btn-view');
 
+  const currentVariant = state.selectedVariants[heroProd.id] || (heroProd.variants && heroProd.variants[0]) || { size: '200 g', price: heroProd.price, mrp: heroProd.compare_price };
+
   if (cardImg) {
-    cardImg.src = heroProd.image_url;
+    cardImg.src = currentVariant.image_url || heroProd.image_url;
     cardImg.alt = heroProd.name;
     cardImg.onclick = () => openProductModal(heroProd.id);
   }
@@ -413,8 +433,6 @@ function renderHeroProduct() {
   }
   if (cardBotanical) cardBotanical.textContent = heroProd.botanical_name || '';
   if (cardDesc) cardDesc.textContent = heroProd.description;
-
-  const currentVariant = state.selectedVariants[heroProd.id] || (heroProd.variants && heroProd.variants[0]) || { size: '200 g', price: heroProd.price, mrp: heroProd.compare_price };
   const price = currentVariant.price || heroProd.price;
   const mrp = currentVariant.mrp || heroProd.compare_price;
   const discount = currentVariant.discount || (mrp && mrp > price ? Math.round(((mrp - price) / mrp) * 100) + '%' : '');
@@ -481,6 +499,10 @@ function selectHeroVariant(productId, size, event) {
       const sym = state.settings.currency_symbol || '₹';
       const priceEl = document.getElementById(`card-price-${productId}`);
       if (priceEl) priceEl.textContent = `${sym}${found.price.toFixed(0)}`;
+      const imgEl = document.getElementById(`card-img-${productId}`);
+      if (imgEl && (found.image_url || prod.image_url)) {
+        imgEl.src = found.image_url || prod.image_url;
+      }
     }
   }
 }
@@ -567,7 +589,7 @@ function addToCart(productId, qty = 1, variantOverride = null) {
       name: prod.name,
       variant: variantSize,
       price: unitPrice,
-      image_url: prod.image_url,
+      image_url: currentVariant.image_url || prod.image_url,
       quantity: qty
     });
   }
@@ -1603,7 +1625,7 @@ function openProductModal(productId) {
   const price = currentVariant.price || prod.price;
   const mrp = currentVariant.mrp || prod.compare_price;
 
-  document.getElementById('modal-prod-img').src = prod.image_url;
+  document.getElementById('modal-prod-img').src = currentVariant.image_url || prod.image_url;
   document.getElementById('modal-prod-img').alt = prod.name;
   document.getElementById('modal-prod-category').textContent = prod.category;
   document.getElementById('modal-prod-botanical').textContent = prod.botanical_name ? `Latin Binomial: ${prod.botanical_name}` : '';
@@ -1664,6 +1686,12 @@ function updateModalVariant(productId, size) {
 
   const sym = state.settings.currency_symbol || '₹';
   state.selectedVariants[productId] = found;
+
+  const modalImg = document.getElementById('modal-prod-img');
+  if (modalImg && (found.image_url || prod.image_url)) {
+    modalImg.src = found.image_url || prod.image_url;
+  }
+
   const priceEl = document.getElementById('modal-prod-price');
   if (priceEl) priceEl.textContent = `${sym}${found.price.toFixed(0)}`;
 
