@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
   
-  <link rel="stylesheet" href="/css/styles.css" />
+  <link rel="stylesheet" href="/css/styles.css?v=20261203" />
   <style>
     body.admin-body {
       background-color: #FAF7F0;
@@ -708,9 +708,14 @@
                 </div>
 
                 <div class="form-group">
-                  <label for="settings-tagline">Big Front Tagline (Homepage Hero)</label>
+                  <label for="settings-hero-headline">Main Bold Headline (Homepage Hero Line 1)</label>
+                  <input type="text" id="settings-hero-headline" value="Pure Indian Herbal Powders," placeholder="Pure Indian Herbal Powders," />
+                </div>
+
+                <div class="form-group">
+                  <label for="settings-tagline">Big Front Tagline (Homepage Hero Line 2)</label>
                   <input type="text" id="settings-tagline" value="Pure. Natural." placeholder="Pure. Natural." />
-                  <span style="font-size: 0.75rem; color: var(--text-muted);">Displayed prominently on the storefront hero banner.</span>
+                  <span style="font-size: 0.75rem; color: var(--text-muted);">Both lines are displayed prominently on the storefront hero banner.</span>
                 </div>
 
                 <!-- Option to change Brand Logo -->
@@ -999,6 +1004,6 @@
 
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/js/admin.js"></script>
+  <script src="/js/admin.js?v=20261203"></script>
 </body>
 </html>

@@ -1250,7 +1250,7 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
             conn = get_db()
             cursor = conn.cursor()
             for key in [
-                "store_name", "tagline", "whatsapp_number", "support_email", "support_phone",
+                "store_name", "hero_headline", "tagline", "whatsapp_number", "support_email", "support_phone",
                 "address", "currency_symbol", "free_shipping_threshold", "standard_shipping_fee",
                 "announcement_bar", "brand_story", "quality_promise", "shipping_policy",
                 "returns_policy", "privacy_policy", "terms_policy", "social_instagram", "social_facebook",

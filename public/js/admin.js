@@ -993,6 +993,7 @@ function renderSettingsForm() {
   });
 
   setVal('settings-store-name', s.store_name);
+  setVal('settings-hero-headline', s.hero_headline || 'Pure Indian Herbal Powders,');
   setVal('settings-tagline', s.tagline);
   populateHeroProductDropdown();
   setVal('settings-hero-product', s.hero_product_id || '1');
@@ -1099,6 +1100,7 @@ async function handleSettingsSubmit(e) {
 
   const payload = {
     store_name: getVal('settings-store-name'),
+    hero_headline: getVal('settings-hero-headline') || 'Pure Indian Herbal Powders,',
     tagline: getVal('settings-tagline'),
     logo_url: getVal('settings-logo-url') || '/images/logo.png',
     admin_name: getVal('settings-admin-name'),

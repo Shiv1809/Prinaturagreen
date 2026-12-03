@@ -79,6 +79,22 @@ html {
   gap: 10px;
 }
 
+.story-pillars-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  text-align: left;
+  margin-top: 40px;
+}
+
+.newsletter-form {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
 body {
   overflow-x: hidden;
   line-height: 1.5;
@@ -1940,6 +1956,19 @@ input:focus, textarea:focus, select:focus {
   }
   .value-props-grid {
     grid-template-columns: 1fr;
+  }
+  .story-pillars-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-top: 26px;
+  }
+  .newsletter-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .newsletter-form .btn-primary {
+    justify-content: center;
+    width: 100%;
   }
   .nav-links {
     display: none;

@@ -48,7 +48,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 async function loadSettings() {
   try {
-    const res = await fetch('/api/settings');
+    const res = await fetch('/api/settings?t=' + Date.now(), { cache: 'no-store' });
     const data = await res.json();
     if (data.success && data.settings) {
       state.settings = { ...state.settings, ...data.settings };
@@ -119,7 +119,7 @@ async function loadProducts() {
       params.append('sort', state.sortOrder);
     }
 
-    const res = await fetch(`/api/products?${params.toString()}`);
+    const res = await fetch(`/api/products?${params.toString()}`, { cache: 'no-store' });
     const data = await res.json();
     if (data.success) {
       state.products = data.products;
@@ -161,7 +161,11 @@ function applySettingsToUI() {
   // Store name
   document.querySelectorAll('.store-name-text').forEach(el => el.textContent = s.store_name);
 
-  // Big Front Hero Tagline
+  // Big Front Hero Headline & Tagline
+  const heroHeadlineEl = document.getElementById('hero-headline-text');
+  if (heroHeadlineEl && s.hero_headline) {
+    heroHeadlineEl.textContent = s.hero_headline;
+  }
   const heroTaglineEl = document.getElementById('hero-tagline-text');
   if (heroTaglineEl && s.tagline) {
     heroTaglineEl.textContent = s.tagline;

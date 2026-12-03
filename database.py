@@ -256,6 +256,7 @@ def init_db():
     # Seed Default Settings with "Prinatura" identity
     default_settings = {
         "store_name": "Prinatura",
+        "hero_headline": "Pure Indian Herbal Powders,",
         "tagline": "Pure. Natural.",
         "contact_person": "Prateek Mishra",
         "whatsapp_number": "919424704981",
