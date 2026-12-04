@@ -778,11 +778,60 @@
 
               <!-- Card 3: Brand Story & Quality Promise (Editable) -->
               <div class="admin-settings-card">
-                <h4>📜 Sourcing, Story & Quality Promise (Editable Content)</h4>
+                <h4>📜 "Our Story" Section & Quality Promise (Editable Content)</h4>
                 
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                  <div class="form-group">
+                    <label for="settings-story-subtitle">Our Story — Subtitle</label>
+                    <input type="text" id="settings-story-subtitle" placeholder="Ethical Sourcing & Heritage" />
+                  </div>
+                  <div class="form-group">
+                    <label for="settings-story-title">Our Story — Main Heading</label>
+                    <input type="text" id="settings-story-title" placeholder="Rooted in Nature, Verified by Modern Science" />
+                  </div>
+                </div>
+
                 <div class="form-group">
-                  <label for="settings-story">Brand Story & Philosophy</label>
+                  <label for="settings-story">Our Story — Main Paragraph (Brand Story & Philosophy)</label>
                   <textarea id="settings-story" rows="4"></textarea>
+                </div>
+
+                <div style="background: #fafaf9; border: 1px solid var(--border-light); border-radius: 8px; padding: 14px; margin-bottom: 16px;">
+                  <label style="display: block; font-weight: 700; color: var(--forest-deep); margin-bottom: 10px;">
+                    🌾 Our Story — Highlight Boxes (3 Feature Cards)
+                  </label>
+                  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
+                    <div style="background: #ffffff; padding: 10px; border-radius: 6px; border: 1px solid var(--border-light);">
+                      <div class="form-group" style="margin-bottom: 8px;">
+                        <label for="settings-story-p1-title" style="font-size: 0.78rem;">Box 1 Title (🌾)</label>
+                        <input type="text" id="settings-story-p1-title" placeholder="Smallholder Farms" />
+                      </div>
+                      <div class="form-group" style="margin-bottom: 0;">
+                        <label for="settings-story-p1-desc" style="font-size: 0.78rem;">Box 1 Description</label>
+                        <textarea id="settings-story-p1-desc" rows="3"></textarea>
+                      </div>
+                    </div>
+                    <div style="background: #ffffff; padding: 10px; border-radius: 6px; border: 1px solid var(--border-light);">
+                      <div class="form-group" style="margin-bottom: 8px;">
+                        <label for="settings-story-p2-title" style="font-size: 0.78rem;">Box 2 Title (🍃)</label>
+                        <input type="text" id="settings-story-p2-title" placeholder="Shade Dehydration" />
+                      </div>
+                      <div class="form-group" style="margin-bottom: 0;">
+                        <label for="settings-story-p2-desc" style="font-size: 0.78rem;">Box 2 Description</label>
+                        <textarea id="settings-story-p2-desc" rows="3"></textarea>
+                      </div>
+                    </div>
+                    <div style="background: #ffffff; padding: 10px; border-radius: 6px; border: 1px solid var(--border-light);">
+                      <div class="form-group" style="margin-bottom: 8px;">
+                        <label for="settings-story-p3-title" style="font-size: 0.78rem;">Box 3 Title (🛡️)</label>
+                        <input type="text" id="settings-story-p3-title" placeholder="Transparent Testing" />
+                      </div>
+                      <div class="form-group" style="margin-bottom: 0;">
+                        <label for="settings-story-p3-desc" style="font-size: 0.78rem;">Box 3 Description</label>
+                        <textarea id="settings-story-p3-desc" rows="3"></textarea>
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 <div class="form-group">
@@ -1004,6 +1053,6 @@
 
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/js/admin.js?v=20261203"></script>
+  <script src="/js/admin.js?v=20261204"></script>
 </body>
 </html>

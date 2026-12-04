@@ -285,7 +285,15 @@ def init_db():
             {"label": "Organic Moringa Leaf Powder", "url": "#catalog", "category": "Herbal Powders"},
             {"label": "Wild Awla (Amla) Powder", "url": "#catalog", "category": "Herbal Powders"},
             {"label": "Pure Single-Origin Turmeric Powder", "url": "#catalog", "category": "Herbal Powders"}
-        ])
+        ]),
+        "story_subtitle": "Ethical Sourcing & Heritage",
+        "story_title": "Rooted in Nature, Verified by Modern Science",
+        "story_pillar1_title": "Smallholder Farms",
+        "story_pillar1_desc": "Direct fair-trade procurement supporting regenerative soil practices across rural India.",
+        "story_pillar2_title": "Shade Dehydration",
+        "story_pillar2_desc": "Drying below 40°C prevents heat destruction of delicate enzymes, tannins, and vitamins.",
+        "story_pillar3_title": "Transparent Testing",
+        "story_pillar3_desc": "Every production run is screened for microbials and heavy metals before packaging."
     }
     for k, v in default_settings.items():
         cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))

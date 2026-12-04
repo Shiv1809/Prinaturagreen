@@ -1005,7 +1005,15 @@ function renderSettingsForm() {
   setVal('settings-free-ship', s.free_shipping_threshold);
   setVal('settings-std-ship', s.standard_shipping_fee);
   setVal('settings-announcement', s.announcement_bar);
+  setVal('settings-story-subtitle', s.story_subtitle || 'Ethical Sourcing & Heritage');
+  setVal('settings-story-title', s.story_title || 'Rooted in Nature, Verified by Modern Science');
   setVal('settings-story', s.brand_story);
+  setVal('settings-story-p1-title', s.story_pillar1_title || 'Smallholder Farms');
+  setVal('settings-story-p1-desc', s.story_pillar1_desc || 'Direct fair-trade procurement supporting regenerative soil practices across rural India.');
+  setVal('settings-story-p2-title', s.story_pillar2_title || 'Shade Dehydration');
+  setVal('settings-story-p2-desc', s.story_pillar2_desc || 'Drying below 40°C prevents heat destruction of delicate enzymes, tannins, and vitamins.');
+  setVal('settings-story-p3-title', s.story_pillar3_title || 'Transparent Testing');
+  setVal('settings-story-p3-desc', s.story_pillar3_desc || 'Every production run is screened for microbials and heavy metals before packaging.');
   setVal('settings-quality', s.quality_promise);
   setVal('settings-shipping-policy', s.shipping_policy);
   setVal('settings-returns-policy', s.returns_policy);
@@ -1114,7 +1122,15 @@ async function handleSettingsSubmit(e) {
     free_shipping_threshold: getVal('settings-free-ship'),
     standard_shipping_fee: getVal('settings-std-ship'),
     announcement_bar: getVal('settings-announcement'),
+    story_subtitle: getVal('settings-story-subtitle'),
+    story_title: getVal('settings-story-title'),
     brand_story: getVal('settings-story'),
+    story_pillar1_title: getVal('settings-story-p1-title'),
+    story_pillar1_desc: getVal('settings-story-p1-desc'),
+    story_pillar2_title: getVal('settings-story-p2-title'),
+    story_pillar2_desc: getVal('settings-story-p2-desc'),
+    story_pillar3_title: getVal('settings-story-p3-title'),
+    story_pillar3_desc: getVal('settings-story-p3-desc'),
     quality_promise: getVal('settings-quality'),
     shipping_policy: getVal('settings-shipping-policy'),
     returns_policy: getVal('settings-returns-policy'),

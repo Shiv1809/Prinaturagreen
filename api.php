@@ -1159,6 +1159,10 @@ try {
                 'returns_policy', 'privacy_policy', 'terms_policy', 'social_instagram', 'social_facebook',
                 'hero_product_id', 'logo_url', 'admin_name', 'contact_person',
                 'footer_herbal_title', 'footer_herbal_links',
+                'story_subtitle', 'story_title',
+                'story_pillar1_title', 'story_pillar1_desc',
+                'story_pillar2_title', 'story_pillar2_desc',
+                'story_pillar3_title', 'story_pillar3_desc',
             ];
 
             $db = getDb();

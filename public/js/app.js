@@ -177,11 +177,27 @@ function applySettingsToUI() {
     annEl.textContent = s.announcement_bar;
   }
 
-  // Brand story
+  // Brand story & Our Story section
+  const storySubtitleEl = document.getElementById('story-subtitle-text');
+  if (storySubtitleEl && s.story_subtitle) storySubtitleEl.textContent = s.story_subtitle;
+  const storyTitleEl = document.getElementById('story-title-text');
+  if (storyTitleEl && s.story_title) storyTitleEl.textContent = s.story_title;
   const storyEl = document.getElementById('brand-story-text');
   if (storyEl && s.brand_story) {
     storyEl.textContent = s.brand_story;
   }
+  const p1Title = document.getElementById('story-p1-title');
+  if (p1Title && s.story_pillar1_title) p1Title.textContent = s.story_pillar1_title;
+  const p1Desc = document.getElementById('story-p1-desc');
+  if (p1Desc && s.story_pillar1_desc) p1Desc.textContent = s.story_pillar1_desc;
+  const p2Title = document.getElementById('story-p2-title');
+  if (p2Title && s.story_pillar2_title) p2Title.textContent = s.story_pillar2_title;
+  const p2Desc = document.getElementById('story-p2-desc');
+  if (p2Desc && s.story_pillar2_desc) p2Desc.textContent = s.story_pillar2_desc;
+  const p3Title = document.getElementById('story-p3-title');
+  if (p3Title && s.story_pillar3_title) p3Title.textContent = s.story_pillar3_title;
+  const p3Desc = document.getElementById('story-p3-desc');
+  if (p3Desc && s.story_pillar3_desc) p3Desc.textContent = s.story_pillar3_desc;
 
   // Quality promise
   const qualityEl = document.getElementById('quality-promise-text');
