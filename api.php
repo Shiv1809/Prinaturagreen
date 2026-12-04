@@ -134,12 +134,20 @@ function getUserFromToken(?string $token): ?array {
     return $row;
 }
 
-function getSettingsDict(): array {
+function getSettingsDict(bool $includeSecrets = false): array {
     $db = getDb();
     $rows = $db->query('SELECT key, value FROM settings')->fetchAll();
     $settings = [];
     foreach ($rows as $r) {
         $settings[$r['key']] = $r['value'];
+    }
+    $keyId = trim((string)($settings['razorpay_key_id'] ?? ''));
+    $keySecret = trim((string)($settings['razorpay_key_secret'] ?? ''));
+    $enabled = trim((string)($settings['razorpay_enabled'] ?? '0'));
+    $settings['razorpay_ready'] = ($enabled === '1' && $keyId !== '' && $keySecret !== '') ? '1' : '0';
+
+    if (!$includeSecrets) {
+        unset($settings['razorpay_key_secret']);
     }
     return $settings;
 }
@@ -367,6 +375,24 @@ try {
                 sendError('Admin access required', 403);
             }
             sendJson(['success' => true, 'user' => $user]);
+        }
+
+        if ($path === '/api/admin/razorpay-config') {
+            $user = getUserFromToken(getAuthToken());
+            if (!$user || $user['role'] !== 'admin') {
+                sendError('Admin access required', 403);
+            }
+            $settings = getSettingsDict(true);
+            $secret = trim((string)($settings['razorpay_key_secret'] ?? ''));
+            $secretHint = strlen($secret) >= 4 ? ('••••' . substr($secret, -4)) : ($secret !== '' ? '••••' : '');
+            sendJson([
+                'success' => true,
+                'razorpay_enabled' => $settings['razorpay_enabled'] ?? '0',
+                'razorpay_mode' => $settings['razorpay_mode'] ?? 'test',
+                'razorpay_key_id' => $settings['razorpay_key_id'] ?? '',
+                'has_secret' => $secret !== '',
+                'secret_hint' => $secretHint,
+            ]);
         }
 
         if ($path === '/api/admin/stats') {
@@ -975,10 +1001,268 @@ try {
                 'customer_name' => $user['name'],
                 'delivery_address' => $fullDeliveryStr,
                 'items_count' => count($validatedItems),
-                'support_email' => $settings['support_email'] ?? 'prinaturagreen@gmail.com',
+                'support_email' => $settings['support_email'] ?? 'support.prinaturagreen@gmail.com',
                 'support_phone' => $settings['support_phone'] ?? '+91 94247 04981',
                 'message' => 'Order successfully placed and logged in your Prinatura account.',
             ]);
+        }
+
+        // Razorpay Payment Gateway Endpoints
+        if ($path === '/api/payments/razorpay/create-order') {
+            $user = getUserFromToken(getAuthToken());
+            if (!$user) {
+                sendError('Please sign in or create an account to proceed with your order', 401);
+            }
+            $settings = getSettingsDict(true);
+            if (($settings['razorpay_enabled'] ?? '0') !== '1') {
+                sendError('Razorpay payment gateway is not enabled yet.', 400);
+            }
+            $keyId = trim((string)($settings['razorpay_key_id'] ?? ''));
+            $keySecret = trim((string)($settings['razorpay_key_secret'] ?? ''));
+            if ($keyId === '' || $keySecret === '') {
+                sendError('Razorpay API keys are not configured. Please add Key ID and Key Secret in Admin Panel.', 400);
+            }
+
+            $items = $body['items'] ?? [];
+            if (!is_array($items) || count($items) === 0) {
+                sendError('Cart is empty');
+            }
+
+            $shippingAddress = trim((string)($body['shipping_address'] ?? $user['address'] ?? ''));
+            $city = trim((string)($body['city'] ?? $user['city'] ?? ''));
+            $state = trim((string)($body['state'] ?? $user['state'] ?? ''));
+            $postalCode = trim((string)($body['postal_code'] ?? $user['postal_code'] ?? ''));
+            $customerPhone = trim((string)($body['customer_phone'] ?? $user['phone'] ?? ''));
+            $notes = trim((string)($body['notes'] ?? ''));
+
+            if ($shippingAddress === '' || $city === '' || $postalCode === '') {
+                sendError('Complete delivery address, city, and PIN code are required');
+            }
+            $cleanCustomerPhone = preg_replace('/[^0-9]/', '', $customerPhone);
+            if ($customerPhone === '' || strlen($cleanCustomerPhone) < 10) {
+                sendError('Please provide a valid 10-digit contact phone number');
+            }
+
+            $db = getDb();
+            $validatedItems = [];
+            $subtotal = 0.0;
+            $prodStmt = $db->prepare('SELECT id, name, price, variants_json, image_url FROM products WHERE id = ? AND is_active = 1');
+
+            foreach ($items as $it) {
+                $prodId = $it['id'] ?? null;
+                $variantName = $it['variant'] ?? 'Standard';
+                $qty = (int)($it['quantity'] ?? 1);
+                if ($qty <= 0 || !$prodId) {
+                    continue;
+                }
+                $prodStmt->execute([(int)$prodId]);
+                $prod = $prodStmt->fetch();
+                if (!$prod) {
+                    continue;
+                }
+                $unitPrice = (float)$prod['price'];
+                if (!empty($prod['variants_json'])) {
+                    $variants = json_decode((string)$prod['variants_json'], true);
+                    if (is_array($variants)) {
+                        foreach ($variants as $v) {
+                            if (($v['size'] ?? '') === $variantName) {
+                                $unitPrice = (float)($v['price'] ?? $unitPrice);
+                                break;
+                            }
+                        }
+                    }
+                }
+                $itemTotal = $unitPrice * $qty;
+                $subtotal += $itemTotal;
+                $validatedItems[] = [
+                    'id' => (int)$prod['id'],
+                    'name' => $prod['name'],
+                    'variant' => $variantName,
+                    'price' => $unitPrice,
+                    'quantity' => $qty,
+                    'total' => $itemTotal,
+                    'image_url' => $prod['image_url'],
+                ];
+            }
+
+            if (count($validatedItems) === 0) {
+                sendError('None of the items in the cart are valid or currently available');
+            }
+
+            $freeThreshold = (float)($settings['free_shipping_threshold'] ?? 499);
+            $standardShipping = (float)($settings['standard_shipping_fee'] ?? 49);
+            $shippingFee = $subtotal >= $freeThreshold ? 0.0 : $standardShipping;
+            $totalAmount = round($subtotal + $shippingFee, 2);
+            $amountPaise = (int)round($totalAmount * 100);
+
+            $orderId = 'PR-' . date('ym') . '-' . (string)random_int(1000, 9999);
+            $rzpPayload = json_encode([
+                'amount' => $amountPaise,
+                'currency' => 'INR',
+                'receipt' => $orderId,
+                'notes' => [
+                    'store_order_id' => $orderId,
+                    'customer_name' => $user['name'],
+                    'customer_email' => $user['email'],
+                    'customer_phone' => $customerPhone,
+                ],
+            ]);
+
+            $rzpResponseRaw = false;
+            $httpCode = 0;
+            $curlErr = '';
+
+            if (function_exists('curl_init')) {
+                $ch = curl_init('https://api.razorpay.com/v1/orders');
+                curl_setopt_array($ch, [
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_POST => true,
+                    CURLOPT_POSTFIELDS => $rzpPayload,
+                    CURLOPT_USERPWD => $keyId . ':' . $keySecret,
+                    CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+                    CURLOPT_TIMEOUT => 15,
+                ]);
+                $rzpResponseRaw = curl_exec($ch);
+                $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                $curlErr = curl_error($ch);
+                curl_close($ch);
+            } else {
+                $authHeader = base64_encode($keyId . ':' . $keySecret);
+                $ctx = stream_context_create([
+                    'http' => [
+                        'method' => 'POST',
+                        'header' => "Content-Type: application/json\r\nAuthorization: Basic {$authHeader}\r\n",
+                        'content' => $rzpPayload,
+                        'timeout' => 15,
+                        'ignore_errors' => true,
+                    ],
+                ]);
+                $rzpResponseRaw = @file_get_contents('https://api.razorpay.com/v1/orders', false, $ctx);
+                $httpCode = $rzpResponseRaw !== false ? 200 : 502;
+            }
+
+            if ($rzpResponseRaw === false || $rzpResponseRaw === '') {
+                sendError('Could not connect to Razorpay gateway' . ($curlErr ? ": {$curlErr}" : ''), 502);
+            }
+
+            $rzpData = json_decode((string)$rzpResponseRaw, true);
+            if ($httpCode >= 400 || empty($rzpData['id'])) {
+                $errMsg = $rzpData['error']['description'] ?? 'Failed to initialize Razorpay order';
+                sendError('Razorpay error: ' . $errMsg, 400);
+            }
+
+            $rzpOrderId = $rzpData['id'];
+            $paymentMethod = 'Razorpay (UPI, Cards, Netbanking)';
+
+            $stmt = $db->prepare('
+                INSERT INTO orders (
+                    id, user_id, customer_name, customer_email, customer_phone,
+                    shipping_address, city, state, postal_code, items_json,
+                    subtotal, shipping_fee, total_amount, status, notes, whatsapp_message,
+                    payment_method, razorpay_order_id, payment_status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ');
+            $stmt->execute([
+                $orderId, (int)$user['id'], $user['name'], $user['email'], $customerPhone,
+                $shippingAddress, $city, $state, $postalCode, json_encode($validatedItems, JSON_UNESCAPED_UNICODE),
+                $subtotal, $shippingFee, $totalAmount, 'Pending Payment', $notes, '',
+                $paymentMethod, $rzpOrderId, 'pending',
+            ]);
+
+            $db->prepare('UPDATE users SET address = ?, city = ?, state = ?, postal_code = ?, phone = ? WHERE id = ?')
+                ->execute([$shippingAddress, $city, $state, $postalCode, $customerPhone, (int)$user['id']]);
+
+            sendJson([
+                'success' => true,
+                'order_id' => $orderId,
+                'razorpay_order_id' => $rzpOrderId,
+                'amount' => $amountPaise,
+                'currency' => 'INR',
+                'key_id' => $keyId,
+                'total_amount' => $totalAmount,
+                'store_name' => $settings['store_name'] ?? 'Prinatura',
+                'customer_name' => $user['name'],
+                'customer_email' => $user['email'],
+                'customer_phone' => $customerPhone,
+            ]);
+        }
+
+        if ($path === '/api/payments/razorpay/verify') {
+            $user = getUserFromToken(getAuthToken());
+            if (!$user) {
+                sendError('Unauthorized', 401);
+            }
+            $orderId = trim((string)($body['order_id'] ?? ''));
+            $rzpOrderId = trim((string)($body['razorpay_order_id'] ?? ''));
+            $rzpPaymentId = trim((string)($body['razorpay_payment_id'] ?? ''));
+            $rzpSignature = trim((string)($body['razorpay_signature'] ?? ''));
+
+            if ($orderId === '' || $rzpOrderId === '' || $rzpPaymentId === '' || $rzpSignature === '') {
+                sendError('Incomplete Razorpay payment verification payload');
+            }
+
+            $settings = getSettingsDict(true);
+            $keySecret = trim((string)($settings['razorpay_key_secret'] ?? ''));
+            if ($keySecret === '') {
+                sendError('Razorpay secret key is not configured on server', 500);
+            }
+
+            $db = getDb();
+            $stmt = $db->prepare('SELECT * FROM orders WHERE id = ? AND user_id = ?');
+            $stmt->execute([$orderId, (int)$user['id']]);
+            $orderRow = $stmt->fetch();
+            if (!$orderRow) {
+                sendError('Order not found', 404);
+            }
+            if (!empty($orderRow['razorpay_order_id']) && $orderRow['razorpay_order_id'] !== $rzpOrderId) {
+                sendError('Razorpay order ID mismatch', 400);
+            }
+
+            $expectedSig = hash_hmac('sha256', $rzpOrderId . '|' . $rzpPaymentId, $keySecret);
+            if (!hash_equals($expectedSig, $rzpSignature)) {
+                $db->prepare("UPDATE orders SET payment_status = 'failed', updated_at = CURRENT_TIMESTAMP WHERE id = ?")->execute([$orderId]);
+                sendError('Payment signature verification failed!', 400);
+            }
+
+            $db->prepare("
+                UPDATE orders SET
+                    razorpay_payment_id = ?,
+                    razorpay_signature = ?,
+                    payment_status = 'paid',
+                    payment_method = 'Razorpay (Paid)',
+                    status = 'Confirmed',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            ")->execute([$rzpPaymentId, $rzpSignature, $orderId]);
+
+            sendJson([
+                'success' => true,
+                'order_id' => $orderId,
+                'payment_id' => $rzpPaymentId,
+                'total_amount' => (float)$orderRow['total_amount'],
+                'currency' => $settings['currency_symbol'] ?? '₹',
+                'status' => 'Confirmed',
+                'payment_method' => "Razorpay (Paid • {$rzpPaymentId})",
+                'customer_name' => $user['name'],
+                'support_email' => $settings['support_email'] ?? 'support.prinaturagreen@gmail.com',
+                'support_phone' => $settings['support_phone'] ?? '+91 94247 04981',
+                'message' => 'Payment verified and order confirmed!',
+            ]);
+        }
+
+        if ($path === '/api/payments/razorpay/mark-failed') {
+            $user = getUserFromToken(getAuthToken());
+            if (!$user) {
+                sendError('Unauthorized', 401);
+            }
+            $orderId = trim((string)($body['order_id'] ?? ''));
+            if ($orderId !== '') {
+                getDb()->prepare("
+                    UPDATE orders SET payment_status = 'failed', status = 'Payment Cancelled', updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ? AND user_id = ? AND payment_status = 'pending'
+                ")->execute([$orderId, (int)$user['id']]);
+            }
+            sendJson(['success' => true]);
         }
 
         // Admin Order Status Update
@@ -1163,6 +1447,7 @@ try {
                 'story_pillar1_title', 'story_pillar1_desc',
                 'story_pillar2_title', 'story_pillar2_desc',
                 'story_pillar3_title', 'story_pillar3_desc',
+                'razorpay_enabled', 'razorpay_mode', 'razorpay_key_id',
             ];
 
             $db = getDb();
@@ -1171,6 +1456,9 @@ try {
                 if (array_key_exists($key, $body)) {
                     $stmt->execute([$key, trim((string)$body[$key])]);
                 }
+            }
+            if (array_key_exists('razorpay_key_secret', $body) && trim((string)$body['razorpay_key_secret']) !== '') {
+                $stmt->execute(['razorpay_key_secret', trim((string)$body['razorpay_key_secret'])]);
             }
 
             $adminName = $body['admin_name'] ?? $body['contact_person'] ?? '';

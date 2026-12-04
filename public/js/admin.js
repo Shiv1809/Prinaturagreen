@@ -799,14 +799,56 @@ function renderAdminCustomersTable() {
 
 async function loadSettings() {
   try {
-    const res = await fetch('/api/settings');
+    const res = await fetch('/api/settings?t=' + Date.now(), { cache: 'no-store' });
     const data = await res.json();
     if (data.success && data.settings) {
       adminState.settings = data.settings;
       renderSettingsForm();
     }
+    if (adminState.token) {
+      const rzpRes = await fetch('/api/admin/razorpay-config?t=' + Date.now(), {
+        headers: { 'Authorization': `Bearer ${adminState.token}` },
+        cache: 'no-store'
+      });
+      const rzpData = await rzpRes.json();
+      if (rzpData.success) {
+        updateRazorpayAdminUI(rzpData);
+      }
+    }
   } catch (err) {
     console.error('Failed to load settings:', err);
+  }
+}
+
+function updateRazorpayAdminUI(cfg) {
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val !== undefined && val !== null ? val : '';
+  };
+  setVal('settings-razorpay-enabled', cfg.razorpay_enabled || '0');
+  setVal('settings-razorpay-mode', cfg.razorpay_mode || 'test');
+  setVal('settings-razorpay-key-id', cfg.razorpay_key_id || '');
+  const secInput = document.getElementById('settings-razorpay-key-secret');
+  if (secInput) secInput.value = '';
+
+  const hint = document.getElementById('razorpay-secret-hint');
+  if (hint) {
+    hint.textContent = cfg.has_secret ? `Saved (${cfg.secret_hint})` : 'Not set yet';
+    hint.style.color = cfg.has_secret ? '#16a34a' : '#dc2626';
+  }
+
+  const badge = document.getElementById('razorpay-status-badge');
+  if (badge) {
+    const ready = cfg.razorpay_enabled === '1' && cfg.razorpay_key_id && cfg.has_secret;
+    if (ready) {
+      badge.textContent = cfg.razorpay_mode === 'live' ? '● Live Active' : '● Test Mode Active';
+      badge.style.background = '#dcfce7';
+      badge.style.color = '#15803d';
+    } else {
+      badge.textContent = cfg.razorpay_enabled === '1' ? 'Missing Keys' : 'Disabled';
+      badge.style.background = '#fee2e2';
+      badge.style.color = '#b91c1c';
+    }
   }
 }
 
@@ -1137,8 +1179,15 @@ async function handleSettingsSubmit(e) {
     privacy_policy: getVal('settings-privacy-policy'),
     terms_policy: getVal('settings-terms-policy'),
     footer_herbal_title: getVal('settings-footer-herbal-title') || 'Herbal Collection',
-    footer_herbal_links: JSON.stringify(getFooterHerbalItemsData())
+    footer_herbal_links: JSON.stringify(getFooterHerbalItemsData()),
+    razorpay_enabled: getVal('settings-razorpay-enabled') || '0',
+    razorpay_mode: getVal('settings-razorpay-mode') || 'test',
+    razorpay_key_id: getVal('settings-razorpay-key-id')
   };
+  const rzpSecret = getVal('settings-razorpay-key-secret');
+  if (rzpSecret) {
+    payload.razorpay_key_secret = rzpSecret;
+  }
 
   try {
     const res = await fetch('/api/admin/settings', {
@@ -1162,7 +1211,8 @@ async function handleSettingsSubmit(e) {
       const profileNameInput = document.getElementById('profile-admin-name');
       if (profileNameInput && newAdminName) profileNameInput.value = newAdminName;
 
-      showToast('Store settings, logo & admin profile saved successfully!');
+      await loadSettings();
+      showToast('Store settings, Razorpay config & admin profile saved successfully!');
       renderStats();
       renderAdminProductsTable();
       populateHeroProductDropdown();

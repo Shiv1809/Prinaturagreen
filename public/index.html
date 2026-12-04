@@ -404,10 +404,10 @@
             <input type="radio" name="payment_choice" id="pay-opt-online" value="Online Payment (Pending Gateway)" checked class="payment-method-radio" />
             <div class="payment-method-info">
               <div class="payment-method-title">
-                <span>💳 Online Payment (UPI, Cards, Netbanking)</span>
-                <span class="payment-badge-tag">Gateway Coming Soon</span>
+                <span>💳 Razorpay Online Payment (UPI, Cards, Netbanking)</span>
+                <span class="payment-badge-tag" id="checkout-payment-badge">Gateway Coming Soon</span>
               </div>
-              <div class="payment-method-desc">
+              <div class="payment-method-desc" id="checkout-payment-desc">
                 Payment gateway will be integrated soon. Order will be recorded as <strong>Pending Payment</strong> and processed securely.
               </div>
             </div>
@@ -839,6 +839,7 @@
     </div>
   </footer>
 
-  <script src="/js/app.js?v=20261204"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script src="/js/app.js?v=20261205"></script>
 </body>
 </html>

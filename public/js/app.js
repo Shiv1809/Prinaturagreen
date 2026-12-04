@@ -792,6 +792,26 @@ function openCheckoutModal() {
   const btnTotal = document.getElementById('btn-order-total-amount');
   if (btnTotal) btnTotal.textContent = `${sym}${grandTotal.toFixed(2)}`;
 
+  const isRzpReady = state.settings && state.settings.razorpay_ready === '1';
+  const payBadge = document.getElementById('checkout-payment-badge');
+  const payDesc = document.getElementById('checkout-payment-desc');
+  const confirmBtn = document.getElementById('btn-confirm-order');
+  if (payBadge) {
+    payBadge.textContent = isRzpReady ? 'Razorpay Secured' : 'Gateway Not Configured';
+    payBadge.style.background = isRzpReady ? '#dcfce7' : '#fef3c7';
+    payBadge.style.color = isRzpReady ? '#15803d' : '#b45309';
+  }
+  if (payDesc) {
+    payDesc.innerHTML = isRzpReady
+      ? 'Pay securely via <strong>UPI (GPay, PhonePe, Paytm), Cards, Netbanking, or Wallets</strong> powered by Razorpay.'
+      : 'Razorpay keys are not enabled yet in Admin Panel. Order will be recorded as <strong>Pending Payment</strong>.';
+  }
+  if (confirmBtn) {
+    confirmBtn.innerHTML = isRzpReady
+      ? `<span>🔒 Pay Securely • <span id="btn-order-total-amount">${sym}${grandTotal.toFixed(2)}</span></span>`
+      : `<span>Place Order • <span id="btn-order-total-amount">${sym}${grandTotal.toFixed(2)}</span></span>`;
+  }
+
   // Render items preview in checkout
   const itemsPreview = document.getElementById('checkout-items-preview');
   if (itemsPreview) {
@@ -830,12 +850,127 @@ async function submitStoreOrder() {
     return;
   }
 
-  const chosenPayment = state.selectedPayment || 'Online Payment (Pending Gateway)';
+  const isRzpReady = state.settings && state.settings.razorpay_ready === '1';
 
   btn.disabled = true;
-  btn.innerHTML = `<span>⏳ Processing order...</span>`;
+  btn.innerHTML = isRzpReady ? `<span>⏳ Initializing Razorpay...</span>` : `<span>⏳ Processing order...</span>`;
+
+  const resetCheckoutBtn = () => {
+    btn.disabled = false;
+    const sym = state.settings.currency_symbol || '₹';
+    const sub = state.cart.reduce((sum, it) => sum + (it.price * it.quantity), 0);
+    const freeTh = parseFloat(state.settings.free_shipping_threshold || 499);
+    const stdFee = parseFloat(state.settings.standard_shipping_fee || 49);
+    const total = sub + (sub >= freeTh ? 0 : stdFee);
+    btn.innerHTML = isRzpReady
+      ? `<span>🔒 Pay Securely • <span id="btn-order-total-amount">${sym}${total.toFixed(2)}</span></span>`
+      : `<span>Place Order • <span id="btn-order-total-amount">${sym}${total.toFixed(2)}</span></span>`;
+  };
 
   try {
+    if (isRzpReady) {
+      if (typeof window.Razorpay !== 'function') {
+        alert('Razorpay checkout library failed to load. Please check your internet connection and reload.');
+        resetCheckoutBtn();
+        return;
+      }
+
+      const createRes = await fetch('/api/payments/razorpay/create-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${state.token}`
+        },
+        body: JSON.stringify({
+          items: state.cart,
+          customer_phone: phone,
+          shipping_address: address,
+          city: city,
+          state: stateVal,
+          postal_code: postalCode,
+          notes: notes
+        })
+      });
+      const createData = await createRes.json();
+      if (!createData.success || !createData.razorpay_order_id) {
+        alert(createData.error || 'Could not start Razorpay payment.');
+        resetCheckoutBtn();
+        return;
+      }
+
+      const options = {
+        key: createData.key_id,
+        amount: createData.amount,
+        currency: createData.currency || 'INR',
+        name: createData.store_name || state.settings.store_name || 'Prinatura',
+        description: `Order #${createData.order_id}`,
+        order_id: createData.razorpay_order_id,
+        prefill: {
+          name: createData.customer_name || '',
+          email: createData.customer_email || '',
+          contact: createData.customer_phone || ''
+        },
+        theme: { color: '#26522e' },
+        handler: async function (response) {
+          btn.disabled = true;
+          btn.innerHTML = `<span>⏳ Verifying payment...</span>`;
+          try {
+            const verRes = await fetch('/api/payments/razorpay/verify', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${state.token}`
+              },
+              body: JSON.stringify({
+                order_id: createData.order_id,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature
+              })
+            });
+            const verData = await verRes.json();
+            if (verData.success) {
+              state.cart = [];
+              saveCart();
+              updateCartUI();
+              closeCheckoutModal();
+              openOrderSuccessModal(verData);
+            } else {
+              alert(verData.error || 'Payment verification failed. Please contact support.');
+            }
+          } catch (e) {
+            alert('Network error while verifying payment. Please check My Orders.');
+          } finally {
+            resetCheckoutBtn();
+          }
+        },
+        modal: {
+          ondismiss: function () {
+            fetch('/api/payments/razorpay/mark-failed', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${state.token}`
+              },
+              body: JSON.stringify({ order_id: createData.order_id })
+            }).catch(() => {});
+            showToast('Payment window closed. You can retry whenever ready.');
+            resetCheckoutBtn();
+          }
+        }
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', function (resp) {
+        const desc = (resp && resp.error && resp.error.description) ? resp.error.description : 'Payment failed.';
+        alert(`Payment failed: ${desc}`);
+        resetCheckoutBtn();
+      });
+      rzp.open();
+      return;
+    }
+
+    const chosenPayment = state.selectedPayment || 'Online Payment (Pending Gateway)';
     const res = await fetch('/api/orders', {
       method: 'POST',
       headers: {
@@ -856,26 +991,19 @@ async function submitStoreOrder() {
 
     const data = await res.json();
     if (data.success && data.order_id) {
-      // Clear Cart
       state.cart = [];
       saveCart();
       updateCartUI();
-
       closeCheckoutModal();
-
-      // Show Order Success Modal
       openOrderSuccessModal(data);
     } else {
       alert(data.error || 'Failed to place order. Please check required fields.');
     }
+    resetCheckoutBtn();
   } catch (err) {
     console.error('Order creation error:', err);
     alert('An unexpected error occurred while placing your order. Please check your network.');
-  } finally {
-    btn.disabled = false;
-    const sym = state.settings.currency_symbol || '₹';
-    const subtotal = state.cart.reduce((sum, it) => sum + (it.price * it.quantity), 0);
-    btn.innerHTML = `<span>Place Order • <span id="btn-order-total-amount">${sym}${subtotal.toFixed(2)}</span></span>`;
+    resetCheckoutBtn();
   }
 }
 

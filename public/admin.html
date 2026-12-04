@@ -903,6 +903,48 @@
                 </div>
               </div>
 
+              <!-- Card 6: Razorpay Payment Gateway Configuration -->
+              <div class="admin-settings-card" style="border: 1.5px solid #2563eb; background: #f8faff;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                  <h4 style="margin-bottom: 0; border-bottom: none; padding-bottom: 0; color: #1e3a8a;">💳 Razorpay Payment Gateway (UPI, Cards, Netbanking)</h4>
+                  <span id="razorpay-status-badge" style="font-size: 0.78rem; font-weight: 700; padding: 4px 10px; border-radius: 9999px; background: #fee2e2; color: #b91c1c;">Not Configured</span>
+                </div>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 16px;">
+                  Paste your Razorpay API keys from <strong>Razorpay Dashboard → Account &amp; Settings → API Keys</strong>. Start in <strong>Test Mode</strong> (<code>rzp_test_...</code>) before switching to <strong>Live Mode</strong> (<code>rzp_live_...</code>). Your Key Secret stays hidden on the server.
+                </p>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                  <div class="form-group">
+                    <label for="settings-razorpay-enabled">Gateway Status</label>
+                    <select id="settings-razorpay-enabled">
+                      <option value="0">Disabled (Pending Payment Mode)</option>
+                      <option value="1">Enabled (Accept Online Payments via Razorpay)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="settings-razorpay-mode">Environment Mode</label>
+                    <select id="settings-razorpay-mode">
+                      <option value="test">Test Mode (Sandbox)</option>
+                      <option value="live">Live Mode (Real Money)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                  <div class="form-group">
+                    <label for="settings-razorpay-key-id">Razorpay Key ID</label>
+                    <input type="text" id="settings-razorpay-key-id" placeholder="rzp_test_xxxxxxxxxxxxxx" autocomplete="off" />
+                  </div>
+                  <div class="form-group">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                      <label for="settings-razorpay-key-secret">Razorpay Key Secret</label>
+                      <span id="razorpay-secret-hint" style="font-size: 0.75rem; font-weight: 700; color: #16a34a;"></span>
+                    </div>
+                    <input type="password" id="settings-razorpay-key-secret" placeholder="Enter Key Secret (leave blank to keep existing)" autocomplete="new-password" />
+                  </div>
+                </div>
+              </div>
+
               <button type="submit" id="btn-save-settings" class="btn-primary" style="padding: 14px 32px; font-size: 1rem; width: 100%; margin-bottom: 28px;">
                 Save All Store Settings
               </button>
@@ -1053,6 +1095,6 @@
 
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/js/admin.js?v=20261204"></script>
+  <script src="/js/admin.js?v=20261205"></script>
 </body>
 </html>

@@ -218,6 +218,17 @@ def init_db():
     except sqlite3.OperationalError:
         pass
 
+    for col_sql in [
+        "ALTER TABLE orders ADD COLUMN razorpay_order_id TEXT",
+        "ALTER TABLE orders ADD COLUMN razorpay_payment_id TEXT",
+        "ALTER TABLE orders ADD COLUMN razorpay_signature TEXT",
+        "ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT 'pending'"
+    ]:
+        try:
+            cursor.execute(col_sql)
+        except sqlite3.OperationalError:
+            pass
+
     try:
         cursor.execute("ALTER TABLE users ADD COLUMN city TEXT")
     except sqlite3.OperationalError:
@@ -293,7 +304,11 @@ def init_db():
         "story_pillar2_title": "Shade Dehydration",
         "story_pillar2_desc": "Drying below 40°C prevents heat destruction of delicate enzymes, tannins, and vitamins.",
         "story_pillar3_title": "Transparent Testing",
-        "story_pillar3_desc": "Every production run is screened for microbials and heavy metals before packaging."
+        "story_pillar3_desc": "Every production run is screened for microbials and heavy metals before packaging.",
+        "razorpay_enabled": "0",
+        "razorpay_mode": "test",
+        "razorpay_key_id": "",
+        "razorpay_key_secret": ""
     }
     for k, v in default_settings.items():
         cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))

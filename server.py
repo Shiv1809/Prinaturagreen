@@ -4,6 +4,10 @@ import json
 import os
 import mimetypes
 import urllib.parse
+import urllib.request
+import urllib.error
+import hmac
+import hashlib
 from datetime import datetime, timedelta
 import secrets
 import sqlite3
@@ -116,12 +120,20 @@ def validate_email_address(email: str) -> tuple[bool, str]:
 def generate_otp() -> str:
     return f"{secrets.randbelow(900000) + 100000:06d}"
 
-def get_settings_dict():
+def get_settings_dict(include_secrets: bool = False):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT key, value FROM settings")
     settings = {r["key"]: r["value"] for r in cursor.fetchall()}
     conn.close()
+
+    key_id = (settings.get("razorpay_key_id") or "").strip()
+    key_secret = (settings.get("razorpay_key_secret") or "").strip()
+    enabled = (settings.get("razorpay_enabled") or "0").strip()
+    settings["razorpay_ready"] = "1" if (enabled == "1" and key_id and key_secret) else "0"
+
+    if not include_secrets:
+        settings.pop("razorpay_key_secret", None)
     return settings
 
 class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
@@ -341,6 +353,23 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
             if not user or user["role"] != "admin":
                 return self.send_error_json("Admin access required", 403)
             return self.send_json({"success": True, "user": user})
+
+        if path == "/api/admin/razorpay-config":
+            token = self.get_auth_token()
+            user = get_user_from_token(token)
+            if not user or user["role"] != "admin":
+                return self.send_error_json("Admin access required", 403)
+            settings = get_settings_dict(include_secrets=True)
+            secret = (settings.get("razorpay_key_secret") or "").strip()
+            secret_hint = ("••••" + secret[-4:]) if len(secret) >= 4 else ("••••" if secret else "")
+            return self.send_json({
+                "success": True,
+                "razorpay_enabled": settings.get("razorpay_enabled", "0"),
+                "razorpay_mode": settings.get("razorpay_mode", "test"),
+                "razorpay_key_id": settings.get("razorpay_key_id", ""),
+                "has_secret": bool(secret),
+                "secret_hint": secret_hint
+            })
 
         if path == "/api/admin/stats":
             token = self.get_auth_token()
@@ -1054,10 +1083,257 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
                 "customer_name": user["name"],
                 "delivery_address": full_delivery_str,
                 "items_count": len(validated_items),
-                "support_email": settings.get("support_email", "prinaturagreen@gmail.com"),
+                "support_email": settings.get("support_email", "support.prinaturagreen@gmail.com"),
                 "support_phone": settings.get("support_phone", "+91 94247 04981"),
                 "message": "Order successfully placed and logged in your Prinatura account."
             })
+
+        # -------------------------------------------------------------
+        # Razorpay Payment Gateway Endpoints
+        # -------------------------------------------------------------
+        if path == "/api/payments/razorpay/create-order":
+            token = self.get_auth_token()
+            user = get_user_from_token(token)
+            if not user:
+                return self.send_error_json("Please sign in or create an account to proceed with your order", 401)
+
+            settings = get_settings_dict(include_secrets=True)
+            if settings.get("razorpay_enabled", "0") != "1":
+                return self.send_error_json("Razorpay payment gateway is not enabled yet.", 400)
+
+            key_id = (settings.get("razorpay_key_id") or "").strip()
+            key_secret = (settings.get("razorpay_key_secret") or "").strip()
+            if not key_id or not key_secret:
+                return self.send_error_json("Razorpay API keys are not configured. Please add Key ID and Key Secret in Admin Panel.", 400)
+
+            items = body.get("items") or []
+            if not items:
+                return self.send_error_json("Cart is empty")
+
+            shipping_address = (body.get("shipping_address") or user.get("address") or "").strip()
+            city = (body.get("city") or user.get("city") or "").strip()
+            state = (body.get("state") or user.get("state") or "").strip()
+            postal_code = (body.get("postal_code") or user.get("postal_code") or "").strip()
+            customer_phone = (body.get("customer_phone") or user.get("phone") or "").strip()
+            notes = (body.get("notes") or "").strip()
+
+            if not shipping_address or not city or not postal_code:
+                return self.send_error_json("Complete delivery address, city, and PIN code are required")
+            if not customer_phone or len(re.sub(r'[^0-9]', '', customer_phone)) < 10:
+                return self.send_error_json("Please provide a valid 10-digit contact phone number")
+
+            conn = get_db()
+            cursor = conn.cursor()
+            validated_items = []
+            subtotal = 0.0
+
+            for it in items:
+                prod_id = it.get("id")
+                variant_name = it.get("variant") or "Standard"
+                qty = int(it.get("quantity", 1))
+                if qty <= 0:
+                    continue
+                cursor.execute("SELECT id, name, price, variants_json, image_url FROM products WHERE id = ? AND is_active = 1", (prod_id,))
+                prod = cursor.fetchone()
+                if not prod:
+                    continue
+                item_unit_price = prod["price"]
+                if prod["variants_json"]:
+                    try:
+                        variants = json.loads(prod["variants_json"])
+                        for v in variants:
+                            if v.get("size") == variant_name:
+                                item_unit_price = float(v.get("price", prod["price"]))
+                                break
+                    except Exception:
+                        pass
+                item_total = item_unit_price * qty
+                subtotal += item_total
+                validated_items.append({
+                    "id": prod["id"],
+                    "name": prod["name"],
+                    "variant": variant_name,
+                    "price": item_unit_price,
+                    "quantity": qty,
+                    "total": item_total,
+                    "image_url": prod["image_url"]
+                })
+
+            if not validated_items:
+                conn.close()
+                return self.send_error_json("None of the items in the cart are valid or currently available")
+
+            free_threshold = float(settings.get("free_shipping_threshold", 499))
+            standard_shipping = float(settings.get("standard_shipping_fee", 49))
+            shipping_fee = 0.0 if subtotal >= free_threshold else standard_shipping
+            total_amount = round(subtotal + shipping_fee, 2)
+            amount_paise = int(round(total_amount * 100))
+
+            order_id = f"PR-{datetime.now().strftime('%y%m')}-{secrets.randbelow(9000) + 1000}"
+            auth_str = base64.b64encode(f"{key_id}:{key_secret}".encode("utf-8")).decode("ascii")
+            rzp_payload = json.dumps({
+                "amount": amount_paise,
+                "currency": "INR",
+                "receipt": order_id,
+                "notes": {
+                    "store_order_id": order_id,
+                    "customer_name": user["name"],
+                    "customer_email": user["email"],
+                    "customer_phone": customer_phone
+                }
+            }).encode("utf-8")
+
+            rzp_req = urllib.request.Request(
+                "https://api.razorpay.com/v1/orders",
+                data=rzp_payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Basic {auth_str}"
+                },
+                method="POST"
+            )
+
+            try:
+                with urllib.request.urlopen(rzp_req, timeout=15) as rzp_resp:
+                    rzp_data = json.loads(rzp_resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                conn.close()
+                err_body = e.read().decode("utf-8", errors="ignore")
+                try:
+                    err_json = json.loads(err_body)
+                    msg = err_json.get("error", {}).get("description") or err_body
+                except Exception:
+                    msg = err_body or str(e)
+                return self.send_error_json(f"Razorpay error: {msg}", 400)
+            except Exception as e:
+                conn.close()
+                return self.send_error_json(f"Could not connect to Razorpay gateway: {str(e)}", 502)
+
+            rzp_order_id = rzp_data.get("id")
+            if not rzp_order_id:
+                conn.close()
+                return self.send_error_json("Failed to initialize Razorpay order", 502)
+
+            payment_method = "Razorpay (UPI, Cards, Netbanking)"
+            cursor.execute('''
+                INSERT INTO orders (
+                    id, user_id, customer_name, customer_email, customer_phone,
+                    shipping_address, city, state, postal_code, items_json,
+                    subtotal, shipping_fee, total_amount, status, notes, whatsapp_message,
+                    payment_method, razorpay_order_id, payment_status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                order_id, user["id"], user["name"], user["email"], customer_phone,
+                shipping_address, city, state, postal_code, json.dumps(validated_items),
+                subtotal, shipping_fee, total_amount, "Pending Payment", notes, "",
+                payment_method, rzp_order_id, "pending"
+            ))
+
+            cursor.execute('''
+                UPDATE users SET address = ?, city = ?, state = ?, postal_code = ?, phone = ?
+                WHERE id = ?
+            ''', (shipping_address, city, state, postal_code, customer_phone, user["id"]))
+
+            conn.commit()
+            conn.close()
+
+            return self.send_json({
+                "success": True,
+                "order_id": order_id,
+                "razorpay_order_id": rzp_order_id,
+                "amount": amount_paise,
+                "currency": "INR",
+                "key_id": key_id,
+                "total_amount": total_amount,
+                "store_name": settings.get("store_name", "Prinatura"),
+                "customer_name": user["name"],
+                "customer_email": user["email"],
+                "customer_phone": customer_phone
+            })
+
+        if path == "/api/payments/razorpay/verify":
+            token = self.get_auth_token()
+            user = get_user_from_token(token)
+            if not user:
+                return self.send_error_json("Unauthorized", 401)
+
+            order_id = (body.get("order_id") or "").strip()
+            rzp_order_id = (body.get("razorpay_order_id") or "").strip()
+            rzp_payment_id = (body.get("razorpay_payment_id") or "").strip()
+            rzp_signature = (body.get("razorpay_signature") or "").strip()
+
+            if not order_id or not rzp_order_id or not rzp_payment_id or not rzp_signature:
+                return self.send_error_json("Incomplete Razorpay payment verification payload")
+
+            settings = get_settings_dict(include_secrets=True)
+            key_secret = (settings.get("razorpay_key_secret") or "").strip()
+            if not key_secret:
+                return self.send_error_json("Razorpay secret key is not configured on server", 500)
+
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM orders WHERE id = ? AND user_id = ?", (order_id, user["id"]))
+            order_row = cursor.fetchone()
+            if not order_row:
+                conn.close()
+                return self.send_error_json("Order not found", 404)
+
+            if order_row["razorpay_order_id"] and order_row["razorpay_order_id"] != rzp_order_id:
+                conn.close()
+                return self.send_error_json("Razorpay order ID mismatch", 400)
+
+            msg = f"{rzp_order_id}|{rzp_payment_id}".encode("utf-8")
+            expected_sig = hmac.new(key_secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+            if not hmac.compare_digest(expected_sig, rzp_signature):
+                cursor.execute("UPDATE orders SET payment_status = 'failed', updated_at = CURRENT_TIMESTAMP WHERE id = ?", (order_id,))
+                conn.commit()
+                conn.close()
+                return self.send_error_json("Payment signature verification failed!", 400)
+
+            cursor.execute('''
+                UPDATE orders SET
+                    razorpay_payment_id = ?,
+                    razorpay_signature = ?,
+                    payment_status = 'paid',
+                    payment_method = 'Razorpay (Paid)',
+                    status = 'Confirmed',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            ''', (rzp_payment_id, rzp_signature, order_id))
+            conn.commit()
+            conn.close()
+
+            return self.send_json({
+                "success": True,
+                "order_id": order_id,
+                "payment_id": rzp_payment_id,
+                "total_amount": order_row["total_amount"],
+                "currency": settings.get("currency_symbol", "₹"),
+                "status": "Confirmed",
+                "payment_method": f"Razorpay (Paid • {rzp_payment_id})",
+                "customer_name": user["name"],
+                "support_email": settings.get("support_email", "support.prinaturagreen@gmail.com"),
+                "support_phone": settings.get("support_phone", "+91 94247 04981"),
+                "message": "Payment verified and order confirmed!"
+            })
+
+        if path == "/api/payments/razorpay/mark-failed":
+            token = self.get_auth_token()
+            user = get_user_from_token(token)
+            if not user:
+                return self.send_error_json("Unauthorized", 401)
+            order_id = (body.get("order_id") or "").strip()
+            if order_id:
+                conn = get_db()
+                cursor = conn.cursor()
+                cursor.execute('''
+                    UPDATE orders SET payment_status = 'failed', status = 'Payment Cancelled', updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ? AND user_id = ? AND payment_status = 'pending'
+                ''', (order_id, user["id"]))
+                conn.commit()
+                conn.close()
+            return self.send_json({"success": True})
 
         # -------------------------------------------------------------
         # Admin Operations Endpoints
@@ -1259,10 +1535,14 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
                 "story_subtitle", "story_title",
                 "story_pillar1_title", "story_pillar1_desc",
                 "story_pillar2_title", "story_pillar2_desc",
-                "story_pillar3_title", "story_pillar3_desc"
+                "story_pillar3_title", "story_pillar3_desc",
+                "razorpay_enabled", "razorpay_mode", "razorpay_key_id"
             ]:
                 if key in body:
                     cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, str(body[key]).strip()))
+
+            if "razorpay_key_secret" in body and str(body["razorpay_key_secret"]).strip():
+                cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", ("razorpay_key_secret", str(body["razorpay_key_secret"]).strip()))
 
             admin_name = body.get("admin_name") or body.get("contact_person")
             if admin_name and str(admin_name).strip():
