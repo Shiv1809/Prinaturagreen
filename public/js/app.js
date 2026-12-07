@@ -944,7 +944,9 @@ async function submitStoreOrder() {
             resetCheckoutBtn();
           }
         },
+        retry: { enabled: true, max_count: 3 },
         modal: {
+          confirm_close: true,
           ondismiss: function () {
             fetch('/api/payments/razorpay/mark-failed', {
               method: 'POST',
@@ -954,6 +956,7 @@ async function submitStoreOrder() {
               },
               body: JSON.stringify({ order_id: createData.order_id })
             }).catch(() => {});
+            openCheckoutModal();
             showToast('Payment window closed. You can retry whenever ready.');
             resetCheckoutBtn();
           }
@@ -963,9 +966,11 @@ async function submitStoreOrder() {
       const rzp = new window.Razorpay(options);
       rzp.on('payment.failed', function (resp) {
         const desc = (resp && resp.error && resp.error.description) ? resp.error.description : 'Payment failed.';
+        openCheckoutModal();
         alert(`Payment failed: ${desc}`);
         resetCheckoutBtn();
       });
+      closeCheckoutModal();
       rzp.open();
       return;
     }
