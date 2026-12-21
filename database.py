@@ -407,8 +407,32 @@ def init_db():
             "100% Pure Turmeric Rhizome Powder (Curcuma longa). Free from artificial coloring, lead chromate, or polishing agents.",
             "High Natural Curcumin • Zero Chemical Polishing • Batch Purity Tested",
             json.dumps([
-                {"size": "200 g", "price": 249.0, "mrp": 299.0, "discount": "17%", "stock": 90, "image_url": "/images/products/turmeric-powder-200g.jpg"},
-                {"size": "400 g", "price": 399.0, "mrp": 499.0, "discount": "20%", "stock": 40, "image_url": "/images/products/turmeric-powder.jpg"}
+                {
+                    "size": "200 g",
+                    "price": 249.0,
+                    "mrp": 299.0,
+                    "discount": "17%",
+                    "stock": 90,
+                    "image_url": "/images/products/turmeric-powder-200g.jpg",
+                    "images": [
+                        "/images/products/turmeric-powder-200g.jpg",
+                        "/images/products/turmeric-200g-splash.jpg",
+                        "/images/products/turmeric-200g-info3.avif",
+                        "/images/products/turmeric-200g-cooking.jpg",
+                        "/images/products/turmeric-200g-info5.avif",
+                        "/images/products/turmeric-200g-info6.avif",
+                        "/images/products/turmeric-200g-why.jpg"
+                    ]
+                },
+                {
+                    "size": "400 g",
+                    "price": 399.0,
+                    "mrp": 499.0,
+                    "discount": "20%",
+                    "stock": 40,
+                    "image_url": "/images/products/turmeric-powder.jpg",
+                    "images": ["/images/products/turmeric-powder.jpg"]
+                }
             ]),
             "GOLDEN HERB",
             4.98,

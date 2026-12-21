@@ -1,4 +1,6 @@
 Options -Indexes
+AddType image/avif .avif
+AddType image/webp .webp
 RewriteEngine On
 
 # Preserve Authorization header for PHP (Bearer token authentication)

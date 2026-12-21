@@ -16,6 +16,8 @@ import base64
 from database import get_db, init_db, hash_password, verify_password
 
 PORT = 5000
+mimetypes.add_type('image/avif', '.avif')
+mimetypes.add_type('image/webp', '.webp')
 PUBLIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public")
 
 def generate_session_token(user_id: int, role: str) -> str:
