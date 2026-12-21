@@ -387,8 +387,32 @@ def init_db():
             "100% Pure Deseeded Indian Gooseberry Pulp Powder (Awla / Phyllanthus emblica). Zero synthetic additives.",
             "Deseeded pulp only • Rich in Vitamin C • 100% Whole Plant • Heavy Metal Tested",
             json.dumps([
-                {"size": "200 g", "price": 279.0, "mrp": 349.0, "discount": "20%", "stock": 80, "image_url": "/images/products/amla-powder-200g.jpg"},
-                {"size": "400 g", "price": 479.0, "mrp": 599.0, "discount": "20%", "stock": 40, "image_url": "/images/products/amla-powder.jpg"}
+                {
+                    "size": "200 g",
+                    "price": 279.0,
+                    "mrp": 349.0,
+                    "discount": "20%",
+                    "stock": 80,
+                    "image_url": "/images/products/amla-powder-200g.jpg",
+                    "images": [
+                        "/images/products/amla-powder-200g.jpg",
+                        "/images/products/amla-200g-front.jpg",
+                        "/images/products/amla-200g-info2.avif",
+                        "/images/products/amla-200g-recipes.jpg",
+                        "/images/products/amla-200g-info4.avif",
+                        "/images/products/amla-200g-sourced.jpg",
+                        "/images/products/amla-200g-why.jpg"
+                    ]
+                },
+                {
+                    "size": "400 g",
+                    "price": 479.0,
+                    "mrp": 599.0,
+                    "discount": "20%",
+                    "stock": 40,
+                    "image_url": "/images/products/amla-powder.jpg",
+                    "images": ["/images/products/amla-powder.jpg"]
+                }
             ]),
             "IMMUNITY",
             4.94,
