@@ -334,10 +334,16 @@ try {
             sendJson(['success' => true, 'products' => $products]);
         }
 
-        if (preg_match('#^/api/products/(\d+)$#', $path, $m)) {
+        if (preg_match('#^/api/products/([^/]+)$#', $path, $m)) {
+            $prodRef = trim(urldecode($m[1]));
             $db = getDb();
-            $stmt = $db->prepare('SELECT * FROM products WHERE id = ?');
-            $stmt->execute([(int)$m[1]]);
+            if (ctype_digit($prodRef)) {
+                $stmt = $db->prepare('SELECT * FROM products WHERE id = ?');
+                $stmt->execute([(int)$prodRef]);
+            } else {
+                $stmt = $db->prepare('SELECT * FROM products WHERE slug = ?');
+                $stmt->execute([$prodRef]);
+            }
             $prod = $stmt->fetch();
             if (!$prod) {
                 sendError('Product not found', 404);

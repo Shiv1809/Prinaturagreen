@@ -190,6 +190,8 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
             return self.serve_file(os.path.join(PUBLIC_DIR, "index.html"), "text/html; charset=utf-8")
         if path == "/admin" or path == "/admin/" or path == "/admin.html":
             return self.serve_file(os.path.join(PUBLIC_DIR, "admin.html"), "text/html; charset=utf-8")
+        if path == "/product" or path == "/product/" or path == "/product.html" or path.startswith("/product/"):
+            return self.serve_file(os.path.join(PUBLIC_DIR, "product.html"), "text/html; charset=utf-8")
         
         # Static files in /css, /js, /images
         if path.startswith("/css/") or path.startswith("/js/") or path.startswith("/images/") or path.endswith(".ico"):
@@ -291,10 +293,13 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
             return self.send_json({"success": True, "products": products})
 
         if path.startswith("/api/products/"):
-            prod_id = path.split("/")[-1]
+            prod_ref = urllib.parse.unquote(path.split("/")[-1]).strip()
             conn = get_db()
             cursor = conn.cursor()
-            cursor.execute("SELECT * FROM products WHERE id = ?", (prod_id,))
+            if prod_ref.isdigit():
+                cursor.execute("SELECT * FROM products WHERE id = ?", (int(prod_ref),))
+            else:
+                cursor.execute("SELECT * FROM products WHERE slug = ?", (prod_ref,))
             prod = cursor.fetchone()
             conn.close()
             if not prod:

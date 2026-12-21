@@ -34,6 +34,11 @@ const state = {
 // ==========================================================================
 
 document.addEventListener('DOMContentLoaded', async () => {
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlCategory = urlParams.get('category');
+  if (urlCategory) {
+    state.activeCategory = urlCategory;
+  }
   await loadSettings();
   await checkAuth();
   await loadCategories();
@@ -98,14 +103,15 @@ async function checkAuth() {
 
 async function loadProducts() {
   const container = document.getElementById('products-grid');
-  if (!container) return;
 
-  container.innerHTML = `
-    <div style="grid-column: 1 / -1; text-align: center; padding: 50px 20px; color: var(--text-muted);">
-      <div class="float-subtle" style="font-size: 2rem; margin-bottom: 12px;">🌿</div>
-      <p style="font-weight: 600;">Sourcing pure botanical powders...</p>
-    </div>
-  `;
+  if (container) {
+    container.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align: center; padding: 50px 20px; color: var(--text-muted);">
+        <div class="float-subtle" style="font-size: 2rem; margin-bottom: 12px;">🌿</div>
+        <p style="font-weight: 600;">Sourcing pure botanical powders...</p>
+      </div>
+    `;
+  }
 
   try {
     const params = new URLSearchParams();
@@ -131,14 +137,25 @@ async function loadProducts() {
       });
       renderProducts();
       renderHeroProduct();
+      if (typeof renderProductDetailPage === 'function') {
+        renderProductDetailPage();
+      }
     }
   } catch (err) {
-    container.innerHTML = `
-      <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: #b91c1c;">
-        <p>Could not connect to the apothecary catalog. Please refresh or try again.</p>
-      </div>
-    `;
+    if (container) {
+      container.innerHTML = `
+        <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: #b91c1c;">
+          <p>Could not connect to the apothecary catalog. Please refresh or try again.</p>
+        </div>
+      `;
+    }
   }
+}
+
+function openProductPage(productId) {
+  const selected = state.selectedVariants[productId];
+  const variantQuery = selected && selected.size ? `&variant=${encodeURIComponent(selected.size)}` : '';
+  window.location.href = `/product?id=${encodeURIComponent(productId)}${variantQuery}`;
 }
 
 // ==========================================================================
@@ -317,12 +334,12 @@ function renderProducts() {
 
     return `
       <div class="product-card" data-id="${p.id}">
-        <div class="product-image-box">
+        <div class="product-image-box" onclick="openProductPage(${p.id})" style="cursor: pointer;">
           <img id="card-img-${p.id}" src="${displayImg}" alt="${escapeHtml(p.name)}" loading="lazy" />
           ${p.badge ? `<span class="product-badge-pill">${escapeHtml(p.badge)}</span>` : ''}
-          <button class="quick-view-btn" onclick="openProductModal(${p.id})">
+          <button class="quick-view-btn" onclick="event.stopPropagation(); openProductPage(${p.id});">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            Quick View & Specs
+            View Product Details
           </button>
         </div>
         <div class="product-info">
@@ -330,7 +347,7 @@ function renderProducts() {
             <span class="product-category-text">${escapeHtml(p.category)}</span>
             ${p.botanical_name ? `<span style="font-size: 0.75rem; font-style: italic; color: var(--text-light);">${escapeHtml(p.botanical_name)}</span>` : ''}
           </div>
-          <h3 class="product-name" title="${escapeHtml(p.name)}" onclick="openProductModal(${p.id})" style="cursor: pointer;">
+          <h3 class="product-name" title="${escapeHtml(p.name)}" onclick="openProductPage(${p.id})" style="cursor: pointer;">
             ${escapeHtml(p.name)}
           </h3>
 
@@ -443,13 +460,13 @@ function renderHeroProduct() {
   if (cardImg) {
     cardImg.src = currentVariant.image_url || heroProd.image_url;
     cardImg.alt = heroProd.name;
-    cardImg.onclick = () => openProductModal(heroProd.id);
+    cardImg.onclick = () => openProductPage(heroProd.id);
   }
   if (cardBadge) cardBadge.textContent = heroProd.badge || 'FEATURED HERO';
   if (cardCategory) cardCategory.textContent = heroProd.category;
   if (cardTitle) {
     cardTitle.textContent = heroProd.name;
-    cardTitle.onclick = () => openProductModal(heroProd.id);
+    cardTitle.onclick = () => openProductPage(heroProd.id);
   }
   if (cardBotanical) cardBotanical.textContent = heroProd.botanical_name || '';
   if (cardDesc) cardDesc.textContent = heroProd.description;
@@ -497,7 +514,7 @@ function renderHeroProduct() {
   }
   if (btnView) {
     btnView.onclick = () => {
-      openProductModal(heroProd.id);
+      openProductPage(heroProd.id);
     };
   }
 }
@@ -1990,6 +2007,11 @@ function setupEventListeners() {
 }
 
 function filterCategory(cat) {
+  const grid = document.getElementById('products-grid');
+  if (!grid) {
+    window.location.href = `/?category=${encodeURIComponent(cat)}#catalog`;
+    return;
+  }
   state.activeCategory = cat;
   document.querySelectorAll('.cat-tab-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.category === cat);
