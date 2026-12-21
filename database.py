@@ -342,8 +342,33 @@ def init_db():
             "100% Pure Organic Moringa Leaf Powder (Moringa oleifera). No added starch, sugar, fillers, or preservatives.",
             "Shade-dried below 40°C • FSSAI Certified • Lab Screened for Heavy Metals & Microbials",
             json.dumps([
-                {"size": "200 g", "price": 279.0, "mrp": 349.0, "discount": "20%", "stock": 100, "image_url": "/images/products/moringa-powder-200g.jpg"},
-                {"size": "400 g", "price": 449.0, "mrp": 549.0, "discount": "18%", "stock": 50, "image_url": "/images/products/moringa-powder.jpg"}
+                {
+                    "size": "200 g",
+                    "price": 279.0,
+                    "mrp": 349.0,
+                    "discount": "20%",
+                    "stock": 100,
+                    "image_url": "/images/products/moringa-powder-200g.jpg",
+                    "images": [
+                        "/images/products/moringa-powder-200g.jpg",
+                        "/images/products/moringa-200g-front.jpg",
+                        "/images/products/moringa-200g-nutrients.jpg",
+                        "/images/products/moringa-200g-purity.jpg",
+                        "/images/products/moringa-200g-farm-to-home.jpg",
+                        "/images/products/moringa-200g-benefits.jpg",
+                        "/images/products/moringa-200g-how-to-use.jpg",
+                        "/images/products/moringa-200g-why-superfood.jpg"
+                    ]
+                },
+                {
+                    "size": "400 g",
+                    "price": 449.0,
+                    "mrp": 549.0,
+                    "discount": "18%",
+                    "stock": 50,
+                    "image_url": "/images/products/moringa-powder.jpg",
+                    "images": ["/images/products/moringa-powder.jpg"]
+                }
             ]),
             "BESTSELLER",
             4.96,

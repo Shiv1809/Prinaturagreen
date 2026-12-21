@@ -1856,18 +1856,209 @@ input:focus, textarea:focus, select:focus {
 
 .pdp-image-stage {
   position: relative;
-  background: #ffffff;
+  background: #faf7f0;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-organic);
   overflow: hidden;
   box-shadow: var(--shadow-md);
 }
 
+.pdp-slider-viewport {
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.pdp-slider-track {
+  display: flex;
+  width: 100%;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.pdp-slide-item {
+  min-width: 100%;
+  width: 100%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #faf7f0;
+}
+
+.pdp-slide-item img,
 .pdp-image-stage img {
   width: 100%;
-  height: 460px;
-  object-fit: cover;
+  aspect-ratio: 1 / 1;
+  max-height: 520px;
+  object-fit: contain;
   display: block;
+}
+
+.pdp-slide-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--forest-deep);
+  border: 1px solid var(--border-organic);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 4;
+  transition: var(--transition);
+}
+
+.pdp-slide-arrow:hover {
+  background: var(--forest-deep);
+  color: #ffffff;
+  transform: translateY(-50%) scale(1.06);
+}
+
+.pdp-slide-arrow.prev {
+  left: 12px;
+}
+
+.pdp-slide-arrow.next {
+  right: 12px;
+}
+
+.pdp-slide-counter {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  background: rgba(25, 56, 30, 0.85);
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  z-index: 4;
+}
+
+.pdp-slide-dots {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  z-index: 4;
+}
+
+.pdp-slide-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  cursor: pointer;
+  transition: var(--transition);
+  border: none;
+  padding: 0;
+}
+
+.pdp-slide-dot.active {
+  width: 20px;
+  border-radius: 9999px;
+  background: var(--forest-deep);
+}
+
+.pdp-thumb-strip {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pdp-thumb-square {
+  flex: 0 0 auto;
+  width: 68px;
+  height: 68px;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--border-light);
+  background: #ffffff;
+  overflow: hidden;
+  padding: 2px;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.pdp-thumb-square:hover {
+  border-color: var(--primary);
+}
+
+.pdp-thumb-square.active {
+  border-color: var(--forest-deep);
+  background: #f0fdf4;
+  box-shadow: 0 3px 10px rgba(25, 56, 30, 0.14);
+}
+
+.pdp-thumb-square img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 5px;
+  display: block;
+}
+
+.card-slide-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--forest-deep);
+  border: 1px solid rgba(25, 56, 30, 0.16);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  font-weight: 800;
+  z-index: 5;
+  cursor: pointer;
+}
+
+.card-slide-arrow:hover {
+  background: var(--forest-deep);
+  color: #ffffff;
+}
+
+.card-slide-arrow.prev {
+  left: 8px;
+}
+
+.card-slide-arrow.next {
+  right: 8px;
+}
+
+.card-slide-counter {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  background: rgba(25, 56, 30, 0.8);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  z-index: 5;
 }
 
 .pdp-thumbs-row {
@@ -2208,8 +2399,20 @@ input:focus, textarea:focus, select:focus {
   .pdp-section {
     padding: 18px 0 44px 0;
   }
+  .pdp-slide-item img,
   .pdp-image-stage img {
-    height: 300px;
+    height: auto;
+    max-height: 360px;
+    aspect-ratio: 1 / 1;
+  }
+  .pdp-slide-arrow {
+    width: 34px;
+    height: 34px;
+    font-size: 1.2rem;
+  }
+  .pdp-thumb-square {
+    width: 56px;
+    height: 56px;
   }
   .pdp-info-panel {
     padding: 20px 16px;

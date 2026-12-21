@@ -5,7 +5,9 @@
 
 let pdpState = {
   product: null,
-  quantity: 1
+  quantity: 1,
+  images: [],
+  slideIndex: 0
 };
 
 function getProductRefFromUrl() {
@@ -24,6 +26,19 @@ function getProductRefFromUrl() {
 function getPreferredVariantFromUrl() {
   const params = new URLSearchParams(window.location.search);
   return params.get('variant');
+}
+
+function getVariantImages(prod, variant) {
+  if (variant && Array.isArray(variant.images) && variant.images.length > 0) {
+    return variant.images;
+  }
+  if (variant && variant.image_url) {
+    return [variant.image_url];
+  }
+  if (prod && prod.image_url) {
+    return [prod.image_url];
+  }
+  return [];
 }
 
 async function renderProductDetailPage() {
@@ -65,7 +80,6 @@ async function renderProductDetailPage() {
     return;
   }
 
-  // Respect variant passed via URL if present
   const preferredSize = getPreferredVariantFromUrl();
   if (preferredSize && prod.variants && prod.variants.length > 0) {
     const matched = prod.variants.find(v => v.size === preferredSize);
@@ -82,8 +96,14 @@ async function renderProductDetailPage() {
     size: '200 g',
     price: prod.price,
     mrp: prod.compare_price,
-    image_url: prod.image_url
+    image_url: prod.image_url,
+    images: [prod.image_url]
   };
+
+  pdpState.images = getVariantImages(prod, currentVariant);
+  if (pdpState.slideIndex >= pdpState.images.length) {
+    pdpState.slideIndex = 0;
+  }
 
   const sym = (state.settings && state.settings.currency_symbol) || '₹';
   const storeName = (state.settings && state.settings.store_name) || 'Prinatura';
@@ -91,47 +111,60 @@ async function renderProductDetailPage() {
   const price = Number(currentVariant.price || prod.price);
   const mrp = currentVariant.mrp ? Number(currentVariant.mrp) : (prod.compare_price ? Number(prod.compare_price) : null);
   const discount = currentVariant.discount || (mrp && mrp > price ? Math.round(((mrp - price) / mrp) * 100) + '%' : '');
-  const displayImg = currentVariant.image_url || prod.image_url;
 
   document.title = `${prod.name} (${currentVariant.size}) — ${storeName}`;
 
-  // Thumbnail buttons (one per variant packaging or single default)
   const variantsList = (prod.variants && prod.variants.length > 0)
     ? prod.variants
     : [{ size: '200 g', price: prod.price, mrp: prod.compare_price, image_url: prod.image_url }];
-
-  const thumbsHtml = variantsList.map(v => {
-    const thumbImg = v.image_url || prod.image_url;
-    const activeClass = v.size === currentVariant.size ? 'active' : '';
-    return `
-      <button type="button" class="pdp-thumb-btn ${activeClass}" onclick="selectPdpVariant('${escapeHtml(v.size)}')">
-        <img src="${thumbImg}" alt="${escapeHtml(prod.name)} ${escapeHtml(v.size)}" />
-        <div style="text-align: left;">
-          <div style="font-size: 0.82rem; font-weight: 800; color: var(--forest-deep);">${escapeHtml(v.size)} Pack</div>
-          <div style="font-size: 0.74rem; color: var(--text-muted);">${sym}${Number(v.price).toFixed(0)}</div>
-        </div>
-      </button>
-    `;
-  }).join('');
 
   const variantCardsHtml = variantsList.map(v => {
     const activeClass = v.size === currentVariant.size ? 'active' : '';
     const vMrp = v.mrp ? Number(v.mrp) : null;
     const vPrice = Number(v.price);
     const vDisc = v.discount || (vMrp && vMrp > vPrice ? Math.round(((vMrp - vPrice) / vMrp) * 100) + '%' : '');
+    const vCount = getVariantImages(prod, v).length;
     return `
       <button type="button" class="pdp-variant-card ${activeClass}" onclick="selectPdpVariant('${escapeHtml(v.size)}')">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
           <strong style="font-size: 0.95rem; color: var(--forest-deep);">${escapeHtml(v.size)}</strong>
           ${vDisc ? `<span style="background: #dcfce7; color: #15803d; font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 4px;">${vDisc.includes('off') ? vDisc : vDisc + ' off'}</span>` : ''}
         </div>
-        <div style="margin-top: 4px; display: flex; align-items: baseline; gap: 6px;">
-          <span style="font-size: 1.05rem; font-weight: 800; color: var(--primary);">${sym}${vPrice.toFixed(0)}</span>
-          ${vMrp && vMrp > vPrice ? `<span style="font-size: 0.82rem; color: var(--text-light); text-decoration: line-through;">${sym}${vMrp.toFixed(0)}</span>` : ''}
+        <div style="margin-top: 4px; display: flex; align-items: baseline; justify-content: space-between; gap: 6px;">
+          <div>
+            <span style="font-size: 1.05rem; font-weight: 800; color: var(--primary);">${sym}${vPrice.toFixed(0)}</span>
+            ${vMrp && vMrp > vPrice ? `<span style="font-size: 0.82rem; color: var(--text-light); text-decoration: line-through; margin-left: 4px;">${sym}${vMrp.toFixed(0)}</span>` : ''}
+          </div>
+          ${vCount > 1 ? `<span style="font-size: 0.7rem; color: var(--text-muted);">${vCount} photos</span>` : ''}
         </div>
       </button>
     `;
   }).join('');
+
+  const slidesHtml = pdpState.images.map((imgUrl, idx) => `
+    <div class="pdp-slide-item">
+      <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(prod.name)} (${escapeHtml(currentVariant.size)}) — Image ${idx + 1}" />
+    </div>
+  `).join('');
+
+  const hasMultiple = pdpState.images.length > 1;
+  const dotsHtml = hasMultiple ? `
+    <div class="pdp-slide-dots">
+      ${pdpState.images.map((_, idx) => `
+        <button type="button" class="pdp-slide-dot ${idx === pdpState.slideIndex ? 'active' : ''}" onclick="goToPdpSlide(${idx})" aria-label="View image ${idx + 1}"></button>
+      `).join('')}
+    </div>
+  ` : '';
+
+  const squareThumbsHtml = hasMultiple ? `
+    <div class="pdp-thumb-strip" id="pdp-thumb-strip">
+      ${pdpState.images.map((imgUrl, idx) => `
+        <button type="button" class="pdp-thumb-square ${idx === pdpState.slideIndex ? 'active' : ''}" onclick="goToPdpSlide(${idx})" title="Image ${idx + 1}">
+          <img src="${escapeHtml(imgUrl)}" alt="Thumbnail ${idx + 1}" loading="lazy" />
+        </button>
+      `).join('')}
+    </div>
+  ` : '';
 
   const related = (state.products || []).filter(p => String(p.id) !== String(prod.id));
   const relatedHtml = related.length > 0 ? `
@@ -180,15 +213,23 @@ async function renderProductDetailPage() {
     </nav>
 
     <div class="pdp-main-grid">
-      <!-- Left Column: Product Packaging Gallery -->
+      <!-- Left Column: Product Packaging & Info Sliding Gallery -->
       <div class="pdp-gallery">
-        <div class="pdp-image-stage">
-          <img id="pdp-main-img" src="${displayImg}" alt="${escapeHtml(prod.name)}" />
-          ${prod.badge ? `<span class="product-badge-pill" style="position: absolute; top: 16px; left: 16px;">${escapeHtml(prod.badge)}</span>` : ''}
+        <div class="pdp-image-stage" id="pdp-image-stage">
+          <div class="pdp-slider-viewport" id="pdp-slider-viewport">
+            <div class="pdp-slider-track" id="pdp-slider-track" style="transform: translateX(-${pdpState.slideIndex * 100}%);">
+              ${slidesHtml}
+            </div>
+          </div>
+          ${prod.badge ? `<span class="product-badge-pill" style="position: absolute; top: 14px; left: 14px; z-index: 4;">${escapeHtml(prod.badge)}</span>` : ''}
+          ${hasMultiple ? `
+            <button type="button" class="pdp-slide-arrow prev" onclick="slidePdpImage(-1)" aria-label="Previous image">‹</button>
+            <button type="button" class="pdp-slide-arrow next" onclick="slidePdpImage(1)" aria-label="Next image">›</button>
+            <span class="pdp-slide-counter" id="pdp-slide-counter">${pdpState.slideIndex + 1} / ${pdpState.images.length}</span>
+            ${dotsHtml}
+          ` : ''}
         </div>
-        <div class="pdp-thumbs-row">
-          ${thumbsHtml}
-        </div>
+        ${squareThumbsHtml}
       </div>
 
       <!-- Right Column: Full Product Details & Purchase Controls -->
@@ -284,7 +325,67 @@ async function renderProductDetailPage() {
 
     ${relatedHtml}
   `;
+
+  setupPdpTouchSwipe();
 }
+
+function updatePdpSliderPosition() {
+  const track = document.getElementById('pdp-slider-track');
+  if (track) {
+    track.style.transform = `translateX(-${pdpState.slideIndex * 100}%)`;
+  }
+  const counter = document.getElementById('pdp-slide-counter');
+  if (counter) {
+    counter.textContent = `${pdpState.slideIndex + 1} / ${pdpState.images.length}`;
+  }
+  document.querySelectorAll('.pdp-slide-dot').forEach((dot, idx) => {
+    dot.classList.toggle('active', idx === pdpState.slideIndex);
+  });
+  const thumbStrip = document.getElementById('pdp-thumb-strip');
+  document.querySelectorAll('.pdp-thumb-square').forEach((th, idx) => {
+    const isActive = idx === pdpState.slideIndex;
+    th.classList.toggle('active', isActive);
+    if (isActive && thumbStrip) {
+      const left = th.offsetLeft - thumbStrip.clientWidth / 2 + th.clientWidth / 2;
+      thumbStrip.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+    }
+  });
+}
+
+function goToPdpSlide(index) {
+  if (!pdpState.images || pdpState.images.length === 0) return;
+  const total = pdpState.images.length;
+  pdpState.slideIndex = ((index % total) + total) % total;
+  updatePdpSliderPosition();
+}
+
+function slidePdpImage(delta) {
+  goToPdpSlide(pdpState.slideIndex + delta);
+}
+
+function setupPdpTouchSwipe() {
+  const viewport = document.getElementById('pdp-slider-viewport');
+  if (!viewport || pdpState.images.length <= 1) return;
+  let startX = 0;
+  viewport.addEventListener('touchstart', (e) => {
+    if (e.touches && e.touches.length === 1) {
+      startX = e.touches[0].clientX;
+    }
+  }, { passive: true });
+  viewport.addEventListener('touchend', (e) => {
+    if (!e.changedTouches || e.changedTouches.length === 0) return;
+    const diff = startX - e.changedTouches[0].clientX;
+    if (Math.abs(diff) > 40) {
+      slidePdpImage(diff > 0 ? 1 : -1);
+    }
+  }, { passive: true });
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!document.getElementById('pdp-slider-track') || pdpState.images.length <= 1) return;
+  if (e.key === 'ArrowLeft') slidePdpImage(-1);
+  if (e.key === 'ArrowRight') slidePdpImage(1);
+});
 
 function selectPdpVariant(size) {
   const prod = pdpState.product;
@@ -293,8 +394,8 @@ function selectPdpVariant(size) {
   if (!found) return;
 
   state.selectedVariants[prod.id] = found;
+  pdpState.slideIndex = 0;
 
-  // Update URL query string cleanly without reloading page
   try {
     const url = new URL(window.location.href);
     url.searchParams.set('id', prod.id);

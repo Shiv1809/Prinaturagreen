@@ -26,7 +26,8 @@ const state = {
   searchQuery: '',
   sortOrder: 'featured',
   checkoutPending: false,
-  selectedVariants: {} // Map product.id -> selected variant object
+  selectedVariants: {}, // Map product.id -> selected variant object
+  cardImageIndices: {}  // Map product.id -> current image slide index on card
 };
 
 // ==========================================================================
@@ -330,13 +331,27 @@ function renderProducts() {
       `;
     }
 
-    const displayImg = currentVariant.image_url || p.image_url;
+    const variantImages = (Array.isArray(currentVariant.images) && currentVariant.images.length > 0)
+      ? currentVariant.images
+      : [currentVariant.image_url || p.image_url];
+    const imgIdx = Math.min(state.cardImageIndices[p.id] || 0, variantImages.length - 1);
+    const displayImg = variantImages[imgIdx] || currentVariant.image_url || p.image_url;
+    const hasGallery = variantImages.length > 1;
 
     return `
       <div class="product-card" data-id="${p.id}">
         <div class="product-image-box" onclick="openProductPage(${p.id})" style="cursor: pointer;">
           <img id="card-img-${p.id}" src="${displayImg}" alt="${escapeHtml(p.name)}" loading="lazy" />
           ${p.badge ? `<span class="product-badge-pill">${escapeHtml(p.badge)}</span>` : ''}
+          ${hasGallery ? `
+            <button type="button" class="card-slide-arrow prev" id="card-prev-${p.id}" onclick="cycleCardImage(${p.id}, -1, event)" aria-label="Previous image">‹</button>
+            <button type="button" class="card-slide-arrow next" id="card-next-${p.id}" onclick="cycleCardImage(${p.id}, 1, event)" aria-label="Next image">›</button>
+            <span class="card-slide-counter" id="card-counter-${p.id}">${imgIdx + 1} / ${variantImages.length}</span>
+          ` : `
+            <button type="button" class="card-slide-arrow prev" id="card-prev-${p.id}" onclick="cycleCardImage(${p.id}, -1, event)" aria-label="Previous image" style="display: none;">‹</button>
+            <button type="button" class="card-slide-arrow next" id="card-next-${p.id}" onclick="cycleCardImage(${p.id}, 1, event)" aria-label="Next image" style="display: none;">›</button>
+            <span class="card-slide-counter" id="card-counter-${p.id}" style="display: none;"></span>
+          `}
           <button class="quick-view-btn" onclick="event.stopPropagation(); openProductPage(${p.id});">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
             View Product Details
@@ -409,11 +424,9 @@ function selectProductVariant(productId, size, event) {
         discEl.style.display = 'none';
       }
     }
-    // Update product image to match selected weight packaging
-    const imgEl = document.getElementById(`card-img-${productId}`);
-    if (imgEl && (found.image_url || prod.image_url)) {
-      imgEl.src = found.image_url || prod.image_url;
-    }
+    // Update product image & gallery controls to match selected weight packaging
+    state.cardImageIndices[productId] = 0;
+    syncCardGalleryUI(prod, found);
 
     // Update active pill styling
     const card = document.querySelector(`.product-card[data-id="${productId}"]`);
@@ -428,6 +441,46 @@ function selectProductVariant(productId, size, event) {
       renderHeroProduct();
     }
   }
+}
+
+function getCardVariantImages(prod, variant) {
+  if (variant && Array.isArray(variant.images) && variant.images.length > 0) {
+    return variant.images;
+  }
+  return [variant && variant.image_url ? variant.image_url : prod.image_url];
+}
+
+function syncCardGalleryUI(prod, variant) {
+  const imgs = getCardVariantImages(prod, variant);
+  const idx = Math.min(state.cardImageIndices[prod.id] || 0, imgs.length - 1);
+  state.cardImageIndices[prod.id] = idx;
+
+  const imgEl = document.getElementById(`card-img-${prod.id}`);
+  if (imgEl && imgs[idx]) {
+    imgEl.src = imgs[idx];
+  }
+  const prevBtn = document.getElementById(`card-prev-${prod.id}`);
+  const nextBtn = document.getElementById(`card-next-${prod.id}`);
+  const counterEl = document.getElementById(`card-counter-${prod.id}`);
+  const show = imgs.length > 1;
+  if (prevBtn) prevBtn.style.display = show ? 'flex' : 'none';
+  if (nextBtn) nextBtn.style.display = show ? 'flex' : 'none';
+  if (counterEl) {
+    counterEl.style.display = show ? 'inline-block' : 'none';
+    if (show) counterEl.textContent = `${idx + 1} / ${imgs.length}`;
+  }
+}
+
+function cycleCardImage(productId, delta, event) {
+  if (event) event.stopPropagation();
+  const prod = state.products.find(p => p.id === productId);
+  if (!prod) return;
+  const variant = state.selectedVariants[productId] || (prod.variants && prod.variants[0]) || {};
+  const imgs = getCardVariantImages(prod, variant);
+  if (imgs.length <= 1) return;
+  const cur = state.cardImageIndices[productId] || 0;
+  state.cardImageIndices[productId] = (cur + delta + imgs.length) % imgs.length;
+  syncCardGalleryUI(prod, variant);
 }
 
 function renderHeroProduct() {
@@ -536,10 +589,8 @@ function selectHeroVariant(productId, size, event) {
       const sym = state.settings.currency_symbol || '₹';
       const priceEl = document.getElementById(`card-price-${productId}`);
       if (priceEl) priceEl.textContent = `${sym}${found.price.toFixed(0)}`;
-      const imgEl = document.getElementById(`card-img-${productId}`);
-      if (imgEl && (found.image_url || prod.image_url)) {
-        imgEl.src = found.image_url || prod.image_url;
-      }
+      state.cardImageIndices[productId] = 0;
+      syncCardGalleryUI(prod, found);
     }
   }
 }
