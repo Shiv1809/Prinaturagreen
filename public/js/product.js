@@ -273,11 +273,11 @@ async function renderProductDetailPage() {
             <button type="button" onclick="changePdpQuantity(1)" title="Increase quantity">+</button>
           </div>
 
-          <button type="button" class="btn-primary" onclick="pdpAddToBag()" style="flex: 1; min-width: 170px; justify-content: center; padding: 14px 22px;">
+          <button type="button" class="btn-primary pdp-action-btn" onclick="pdpAddToBag()">
             <span>🛒 Add to Bag</span>
           </button>
 
-          <button type="button" class="btn-checkout-primary" onclick="pdpBuyNow()" style="flex: 1; min-width: 170px; justify-content: center; padding: 14px 22px; margin-top: 0;">
+          <button type="button" class="btn-checkout-primary pdp-action-btn" onclick="pdpBuyNow()" style="margin-top: 0;">
             <span>⚡ Buy Now</span>
           </button>
         </div>
