@@ -52,15 +52,28 @@ document.addEventListener('DOMContentLoaded', async () => {
 // API & Data Fetching
 // ==========================================================================
 
+function getShippingConfig() {
+  const parsedFree = parseFloat(state.settings.free_shipping_threshold);
+  const parsedStd = parseFloat(state.settings.standard_shipping_fee);
+  return {
+    freeThreshold: Number.isFinite(parsedFree) && parsedFree >= 0 ? parsedFree : 499,
+    standardShipping: Number.isFinite(parsedStd) && parsedStd >= 0 ? parsedStd : 49
+  };
+}
+
 async function loadSettings() {
   try {
     const res = await fetch('/api/settings?t=' + Date.now(), { cache: 'no-store' });
     const data = await res.json();
     if (data.success && data.settings) {
       state.settings = { ...state.settings, ...data.settings };
-      state.settings.free_shipping_threshold = parseFloat(state.settings.free_shipping_threshold || 499);
-      state.settings.standard_shipping_fee = parseFloat(state.settings.standard_shipping_fee || 49);
+      const cfg = getShippingConfig();
+      state.settings.free_shipping_threshold = cfg.freeThreshold;
+      state.settings.standard_shipping_fee = cfg.standardShipping;
       applySettingsToUI();
+      if (typeof updateCartUI === 'function') {
+        updateCartUI();
+      }
     }
   } catch (err) {
     console.error('Failed to load settings:', err);
@@ -343,15 +356,13 @@ function renderProducts() {
         <div class="product-image-box" onclick="openProductPage(${p.id})" style="cursor: pointer;">
           <img id="card-img-${p.id}" src="${displayImg}" alt="${escapeHtml(p.name)}" loading="lazy" />
           ${p.badge ? `<span class="product-badge-pill">${escapeHtml(p.badge)}</span>` : ''}
-          ${hasGallery ? `
-            <button type="button" class="card-slide-arrow prev" id="card-prev-${p.id}" onclick="cycleCardImage(${p.id}, -1, event)" aria-label="Previous image">‹</button>
-            <button type="button" class="card-slide-arrow next" id="card-next-${p.id}" onclick="cycleCardImage(${p.id}, 1, event)" aria-label="Next image">›</button>
-            <span class="card-slide-counter" id="card-counter-${p.id}">${imgIdx + 1} / ${variantImages.length}</span>
-          ` : `
-            <button type="button" class="card-slide-arrow prev" id="card-prev-${p.id}" onclick="cycleCardImage(${p.id}, -1, event)" aria-label="Previous image" style="display: none;">‹</button>
-            <button type="button" class="card-slide-arrow next" id="card-next-${p.id}" onclick="cycleCardImage(${p.id}, 1, event)" aria-label="Next image" style="display: none;">›</button>
-            <span class="card-slide-counter" id="card-counter-${p.id}" style="display: none;"></span>
-          `}
+          <button type="button" class="card-slide-arrow prev" id="card-prev-${p.id}" onclick="cycleCardImage(${p.id}, -1, event)" aria-label="Previous image" ${hasGallery ? '' : 'style="display: none;"'}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <button type="button" class="card-slide-arrow next" id="card-next-${p.id}" onclick="cycleCardImage(${p.id}, 1, event)" aria-label="Next image" ${hasGallery ? '' : 'style="display: none;"'}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
+          <span class="card-slide-counter" id="card-counter-${p.id}" ${hasGallery ? '' : 'style="display: none;"'}>${hasGallery ? `${imgIdx + 1} / ${variantImages.length}` : ''}</span>
           <button class="quick-view-btn" onclick="event.stopPropagation(); openProductPage(${p.id});">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
             View Product Details
@@ -725,9 +736,8 @@ function updateCartUI() {
 
   const sym = state.settings.currency_symbol || '₹';
   const subtotal = state.cart.reduce((sum, it) => sum + (it.price * it.quantity), 0);
-  const freeThreshold = state.settings.free_shipping_threshold || 499;
-  const standardShipping = state.settings.standard_shipping_fee || 49;
-  const shippingFee = (subtotal >= freeThreshold || state.cart.length === 0) ? 0 : standardShipping;
+  const { freeThreshold, standardShipping } = getShippingConfig();
+  const shippingFee = (subtotal >= freeThreshold || standardShipping <= 0 || state.cart.length === 0) ? 0 : standardShipping;
   const grandTotal = subtotal + shippingFee;
 
   if (subtotalEl) subtotalEl.textContent = `${sym}${subtotal.toFixed(2)}`;
@@ -736,7 +746,7 @@ function updateCartUI() {
 
   // Free shipping progress meter
   if (meterText && meterFill) {
-    if (subtotal >= freeThreshold) {
+    if (standardShipping <= 0 || freeThreshold <= 0 || subtotal >= freeThreshold) {
       meterText.innerHTML = `🎉 <strong>Congratulations!</strong> You unlocked FREE Eco-Delivery!`;
       meterFill.style.width = '100%';
     } else {
@@ -785,9 +795,10 @@ function updateCartUI() {
   }
 }
 
-function openCartDrawer() {
+async function openCartDrawer() {
   document.getElementById('cart-drawer-overlay').classList.add('open');
   document.getElementById('cart-drawer').classList.add('open');
+  await loadSettings();
 }
 
 function closeCartDrawer() {
@@ -828,16 +839,17 @@ function selectPaymentMethod(type) {
   state.selectedPayment = 'Online Payment (Pending Gateway)';
 }
 
-function openCheckoutModal() {
+async function openCheckoutModal() {
   closeCartDrawer();
   const modal = document.getElementById('checkout-modal');
   if (!modal) return;
 
+  await loadSettings();
+
   const sym = state.settings.currency_symbol || '₹';
   const subtotal = state.cart.reduce((sum, it) => sum + (it.price * it.quantity), 0);
-  const freeThreshold = state.settings.free_shipping_threshold || 499;
-  const standardShipping = state.settings.standard_shipping_fee || 49;
-  const shippingFee = subtotal >= freeThreshold ? 0 : standardShipping;
+  const { freeThreshold, standardShipping } = getShippingConfig();
+  const shippingFee = (subtotal >= freeThreshold || standardShipping <= 0) ? 0 : standardShipping;
   const grandTotal = subtotal + shippingFee;
 
   // Default payment selection
@@ -927,9 +939,8 @@ async function submitStoreOrder() {
     btn.disabled = false;
     const sym = state.settings.currency_symbol || '₹';
     const sub = state.cart.reduce((sum, it) => sum + (it.price * it.quantity), 0);
-    const freeTh = parseFloat(state.settings.free_shipping_threshold || 499);
-    const stdFee = parseFloat(state.settings.standard_shipping_fee || 49);
-    const total = sub + (sub >= freeTh ? 0 : stdFee);
+    const { freeThreshold, standardShipping } = getShippingConfig();
+    const total = sub + ((sub >= freeThreshold || standardShipping <= 0) ? 0 : standardShipping);
     btn.innerHTML = isRzpReady
       ? `<span>🔒 Pay Securely • <span id="btn-order-total-amount">${sym}${total.toFixed(2)}</span></span>`
       : `<span>Place Order • <span id="btn-order-total-amount">${sym}${total.toFixed(2)}</span></span>`;

@@ -223,8 +223,12 @@ async function renderProductDetailPage() {
           </div>
           ${prod.badge ? `<span class="product-badge-pill" style="position: absolute; top: 14px; left: 14px; z-index: 4;">${escapeHtml(prod.badge)}</span>` : ''}
           ${hasMultiple ? `
-            <button type="button" class="pdp-slide-arrow prev" onclick="slidePdpImage(-1)" aria-label="Previous image">‹</button>
-            <button type="button" class="pdp-slide-arrow next" onclick="slidePdpImage(1)" aria-label="Next image">›</button>
+            <button type="button" class="pdp-slide-arrow prev" onclick="slidePdpImage(-1)" aria-label="Previous image">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            </button>
+            <button type="button" class="pdp-slide-arrow next" onclick="slidePdpImage(1)" aria-label="Next image">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
             <span class="pdp-slide-counter" id="pdp-slide-counter">${pdpState.slideIndex + 1} / ${pdpState.images.length}</span>
             ${dotsHtml}
           ` : ''}

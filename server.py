@@ -1036,10 +1036,16 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
             settings = get_settings_dict()
             store_name = settings.get("store_name", "Prinatura")
             currency = settings.get("currency_symbol", "₹")
-            free_threshold = float(settings.get("free_shipping_threshold", 499))
-            standard_shipping = float(settings.get("standard_shipping_fee", 49))
-            shipping_fee = 0.0 if subtotal >= free_threshold else standard_shipping
-            total_amount = subtotal + shipping_fee
+            try:
+                free_threshold = max(0.0, float(settings.get("free_shipping_threshold") or 0)) if str(settings.get("free_shipping_threshold", "")).strip() != "" else 499.0
+            except ValueError:
+                free_threshold = 499.0
+            try:
+                standard_shipping = max(0.0, float(settings.get("standard_shipping_fee") or 0)) if str(settings.get("standard_shipping_fee", "")).strip() != "" else 49.0
+            except ValueError:
+                standard_shipping = 49.0
+            shipping_fee = 0.0 if (subtotal >= free_threshold or standard_shipping <= 0) else standard_shipping
+            total_amount = round(subtotal + shipping_fee, 2)
 
             # Validate store WhatsApp number
             raw_wa = settings.get("whatsapp_number", "919876543210")
@@ -1170,9 +1176,15 @@ class PinaturaHandler(http.server.SimpleHTTPRequestHandler):
                 conn.close()
                 return self.send_error_json("None of the items in the cart are valid or currently available")
 
-            free_threshold = float(settings.get("free_shipping_threshold", 499))
-            standard_shipping = float(settings.get("standard_shipping_fee", 49))
-            shipping_fee = 0.0 if subtotal >= free_threshold else standard_shipping
+            try:
+                free_threshold = max(0.0, float(settings.get("free_shipping_threshold") or 0)) if str(settings.get("free_shipping_threshold", "")).strip() != "" else 499.0
+            except ValueError:
+                free_threshold = 499.0
+            try:
+                standard_shipping = max(0.0, float(settings.get("standard_shipping_fee") or 0)) if str(settings.get("standard_shipping_fee", "")).strip() != "" else 49.0
+            except ValueError:
+                standard_shipping = 49.0
+            shipping_fee = 0.0 if (subtotal >= free_threshold or standard_shipping <= 0) else standard_shipping
             total_amount = round(subtotal + shipping_fee, 2)
             amount_paise = int(round(total_amount * 100))
 

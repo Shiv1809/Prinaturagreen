@@ -1140,6 +1140,51 @@ function getFooterHerbalItemsData() {
   return items;
 }
 
+async function saveDeliveryChargesQuick() {
+  const stdInput = document.getElementById('settings-std-ship');
+  const freeInput = document.getElementById('settings-free-ship');
+  const btn = document.getElementById('btn-quick-save-delivery');
+  const stdVal = parseFloat(stdInput?.value);
+  const freeVal = parseFloat(freeInput?.value);
+
+  if (Number.isNaN(stdVal) || stdVal < 0 || Number.isNaN(freeVal) || freeVal < 0) {
+    alert('Please enter valid non-negative numbers (0 or higher) for Delivery Charge and Free Delivery Threshold.');
+    return;
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+  }
+  try {
+    const res = await fetch('/api/admin/settings', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${adminState.token}`
+      },
+      body: JSON.stringify({
+        standard_shipping_fee: String(stdVal),
+        free_shipping_threshold: String(freeVal)
+      })
+    });
+    const data = await res.json();
+    if (data.success && data.settings) {
+      adminState.settings = data.settings;
+      showToast(`Delivery charges updated (₹${stdVal}, free above ₹${freeVal})! 🚚`);
+    } else {
+      alert(data.error || 'Failed to update delivery charges');
+    }
+  } catch (err) {
+    alert('Connection error while saving delivery charges');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '✓ Update Delivery Charges';
+    }
+  }
+}
+
 async function handleSettingsSubmit(e) {
   e.preventDefault();
   const btn = document.getElementById('btn-save-settings');

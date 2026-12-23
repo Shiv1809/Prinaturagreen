@@ -969,10 +969,14 @@ try {
 
             $settings = getSettingsDict();
             $currency = $settings['currency_symbol'] ?? '₹';
-            $freeThreshold = (float)($settings['free_shipping_threshold'] ?? 499);
-            $standardShipping = (float)($settings['standard_shipping_fee'] ?? 49);
-            $shippingFee = $subtotal >= $freeThreshold ? 0.0 : $standardShipping;
-            $totalAmount = $subtotal + $shippingFee;
+            $freeThreshold = (isset($settings['free_shipping_threshold']) && trim((string)$settings['free_shipping_threshold']) !== '')
+                ? max(0.0, (float)$settings['free_shipping_threshold'])
+                : 499.0;
+            $standardShipping = (isset($settings['standard_shipping_fee']) && trim((string)$settings['standard_shipping_fee']) !== '')
+                ? max(0.0, (float)$settings['standard_shipping_fee'])
+                : 49.0;
+            $shippingFee = ($subtotal >= $freeThreshold || $standardShipping <= 0) ? 0.0 : $standardShipping;
+            $totalAmount = round($subtotal + $shippingFee, 2);
 
             $orderId = 'PR-' . date('ym') . '-' . (string)random_int(1000, 9999);
             $paymentMethod = trim((string)($body['payment_method'] ?? 'Online Payment (Pending Gateway)'));
@@ -1095,9 +1099,13 @@ try {
                 sendError('None of the items in the cart are valid or currently available');
             }
 
-            $freeThreshold = (float)($settings['free_shipping_threshold'] ?? 499);
-            $standardShipping = (float)($settings['standard_shipping_fee'] ?? 49);
-            $shippingFee = $subtotal >= $freeThreshold ? 0.0 : $standardShipping;
+            $freeThreshold = (isset($settings['free_shipping_threshold']) && trim((string)$settings['free_shipping_threshold']) !== '')
+                ? max(0.0, (float)$settings['free_shipping_threshold'])
+                : 499.0;
+            $standardShipping = (isset($settings['standard_shipping_fee']) && trim((string)$settings['standard_shipping_fee']) !== '')
+                ? max(0.0, (float)$settings['standard_shipping_fee'])
+                : 49.0;
+            $shippingFee = ($subtotal >= $freeThreshold || $standardShipping <= 0) ? 0.0 : $standardShipping;
             $totalAmount = round($subtotal + $shippingFee, 2);
             $amountPaise = (int)round($totalAmount * 100);
 
